@@ -5,10 +5,16 @@ import { endpoints } from '../../../shared/api/endpoints.js';
 const BASE = endpoints.chauffeurs;
 
 export const chauffeurApi = {
-  list:     ()            => httpClient.get(BASE),
+  list:     (page = 0, size = 20) => httpClient.get(BASE, { params: { page, size } }),
   get:      (id)          => httpClient.get(`${BASE}/${id}`),
   create:   (payload)     => httpClient.post(BASE, payload),
   update:   (id, payload) => httpClient.put(`${BASE}/${id}`, payload),
   remove:   (id)          => httpClient.delete(`${BASE}/${id}`),
-  toggle:   (id, disponible) => httpClient.patch(`${BASE}/${id}/disponibilite`, { disponible }),
+  markAvailable: (id) => httpClient.patch(`${BASE}/${id}/disponible`),
+  markUnavailable: (id) => httpClient.patch(`${BASE}/${id}/indisponible`),
+  extractPermit: (file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return httpClient.post(`${BASE}/permis/extract`, formData);
+  },
 };

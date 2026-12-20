@@ -1,13 +1,51 @@
-// C:/Users/DELL/Downloads/projet_mission/mission-frontend/src/modules/chauffeur/ui/ChauffeurListPage.jsx
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { chauffeurService } from '../application/chauffeurService.js';
-import ChauffeurTable from './ChauffeurTable.jsx';
+import { useCallback, useEffect, useState } from 'react';
+import DirectoryPage from '../../../shared/components/DirectoryPage.jsx';
 import { getErrorMessage } from '../../../shared/utils/errors.js';
+import { chauffeurService } from '../application/chauffeurService.js';
+import { formatLocalDate } from '../domain/chauffeur.js';
+import Pagination from '../../../shared/components/Pagination.jsx';
 
 export default function ChauffeurListPage() {
-  const [items, setItems] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  useEffect(() => { chauffeurService.list().then(setItems).catch((e) => setError(getErrorMessage(e))).finally(() => setLoading(false)); }, []);
-  async function remove(id) { if (!window.confirm('Supprimer ce chauffeur ?')) return; try { await chauffeurService.remove(id); setItems((rows) => rows.filter((row) => row.id !== id)); } catch (e) { setError(getErrorMessage(e)); } }
-  return <section className="page"><div className="page-heading"><div><p className="eyebrow">ÉQUIPE</p><h1>Chauffeurs</h1><p className="lead">Gérez les profils et les permis de votre équipe.</p></div><Link className="button" to="/chauffeurs/new">＋ Nouveau chauffeur</Link></div>{error && <p role="alert" className="error-banner">{error}</p>}{loading ? <p>Chargement des chauffeurs…</p> : items.length ? <ChauffeurTable items={items} onDelete={remove} /> : <div className="empty-state"><span>◎</span><h2>Aucun chauffeur</h2><p>Ajoutez un chauffeur pour le voir apparaître ici.</p></div>}</section>;
+  const [items, setItems] = useState([]);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    chauffeurService.list(page, 20)
+      .then((result) => { setItems(result.content); setTotalPages(result.totalPages); })
+      .catch((e) => setError(getErrorMessage(e)))
+      .finally(() => setLoading(false));
+  }, [page]);
+
+  const remove = useCallback(async (driver) => {
+    if (!window.confirm(`Supprimer ${driver.prenom} ${driver.nom} ?`)) return;
+    try {
+      await chauffeurService.remove(driver.id);
+      setItems((rows) => rows.filter((row) => row.id !== driver.id));
+    } catch (e) { setError(getErrorMessage(e)); }
+  }, []);
+  const searchFields = useCallback((driver) => [driver.prenom, driver.nom, driver.cin, driver.email, driver.telephone, driver.numeroPermis, driver.categoriePermis].filter(Boolean), []);
+
+  return (
+    <>
+  <DirectoryPage
+    eyebrow="ÉQUIPE" title="Gestion des chauffeurs"
+    description="Gérez les profils, les permis et la disponibilité de votre équipe."
+    entityLabel="chauffeur" addTo="/chauffeurs/new" addLabel="＋ Nouveau chauffeur"
+    rows={items} loading={loading} error={error} onDelete={remove}
+    editTo={(driver) => `/chauffeurs/${driver.id}/edit`} searchFields={searchFields}
+    columns={[
+      { key: 'name', label: 'Nom complet', render: (driver) => `${driver.prenom} ${driver.nom}`.trim() || '—' },
+      { key: 'email', label: 'E-mail', render: (driver) => driver.email || '—' },
+      { key: 'permit', label: 'Permis', render: (driver) => [driver.numeroPermis, driver.categoriePermis].filter(Boolean).join(' · ') || '—' },
+      { key: 'validity', label: 'Validité', render: (driver) => formatLocalDate(driver.datePermis) || '—' },
+      { key: 'availability', label: 'Disponibilité', render: (driver) => <span className={`status-pill ${driver.disponible ? '' : 'muted'}`}>{driver.disponible ? 'Disponible' : 'Indisponible'}</span> },
+    ]}
+    filters={{ label: 'Filtrer par disponibilité', options: [{ value: 'all', label: 'Tous les chauffeurs' }, { value: 'true', label: 'Disponibles' }, { value: 'false', label: 'Indisponibles' }], matches: (driver, value) => String(Boolean(driver.disponible)) === value }}
+    emptyTitle="Aucun chauffeur" emptyDescription="Ajoutez un chauffeur pour le voir apparaître ici."
+  />
+  <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+    </>
+  );
 }

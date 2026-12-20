@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { chauffeurService } from '../application/chauffeurService.js';
 import { CATEGORIES_PERMIS, emptyChauffeur, formatLocalDate, parseLocalDate, validateChauffeur } from '../domain/chauffeur.js';
 import { getErrorMessage } from '../../../shared/utils/errors.js';
+import PermisUploader from './PermisUploader.jsx';
 
 export default function ChauffeurFormPage() {
   const { id } = useParams(); const navigate = useNavigate();
@@ -23,6 +24,15 @@ export default function ChauffeurFormPage() {
   return <section className="page narrow"><Link to="/chauffeurs">← Retour aux chauffeurs</Link><h1>{id ? 'Modifier le chauffeur' : 'Nouveau chauffeur'}</h1>
     {errors.global && <p role="alert" className="error-banner">{errors.global}</p>}
     <form className="form-card" onSubmit={submit} noValidate>
+      {!id && <PermisUploader onExtracted={(data) => setForm((current) => ({
+        ...current,
+        nom: data.nom ?? current.nom,
+        prenom: data.prenom ?? current.prenom,
+        cin: data.cin ?? current.cin,
+        numeroPermis: data.numeroPermis ?? current.numeroPermis,
+        categoriePermis: data.categoriePermis ?? current.categoriePermis,
+        datePermis: parseLocalDate(data.dateExpirationPermis),
+      }))} />}
       <h2>Identité</h2>
       {['nom', 'prenom', 'cin', 'email', 'telephone'].map((key) => <label key={key}>{({ nom: 'Nom', prenom: 'Prénom', cin: 'CIN', email: 'Adresse email', telephone: 'Téléphone' })[key]}
         <input type={key === 'email' ? 'email' : 'text'} value={form[key]} disabled={Boolean(id && ['cin', 'email'].includes(key))} onChange={(e) => set(key, e.target.value)} />{fieldError(key)}</label>)}

@@ -5,5 +5,6 @@ import { useAuth } from '../auth/useAuth.js';
 export default function RequireRole({ role }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="center-state">Chargement…</div>;
-  return user?.role === role ? <Outlet /> : <Navigate to="/" replace />;
+  const allowedRoles = Array.isArray(role) ? role : [role];
+  return allowedRoles.includes(user?.role) ? <Outlet /> : <Navigate to="/" replace />;
 }

@@ -1,0 +1,32 @@
+.directory-page { --directory-accent: #6875df; }
+.directory-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:1.25rem; margin-bottom:1.7rem; }
+.directory-add { min-height:46px; border-radius:12px; background:var(--directory-accent); white-space:nowrap; }
+.directory-add:hover { background:#5662ca; }
+.directory-summary { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.8rem; margin-bottom:1.25rem; }
+.directory-summary-card { display:flex; min-height:82px; justify-content:space-between; flex-direction:column; padding:.85rem 1rem; border-radius:16px; color:#263044; }
+.directory-summary-card span { max-width:150px; font-size:.82rem; font-weight:700; line-height:1.2; }
+.directory-summary-card strong { font-size:1.55rem; line-height:1; }
+.directory-summary-card--total { background:#dfe5ff; }.directory-summary-card--available { background:#d9f3e1; }.directory-summary-card--mission { background:#fff2c9; }.directory-summary-card--maintenance { background:#ffe2c7; }.directory-summary-card--panne { background:#ffd9dc; }
+.directory-card { overflow:hidden; border:1px solid #e0e4ee; border-radius:15px; background:#fff; box-shadow:0 7px 22px rgb(38 49 73 / 7%); }
+.directory-toolbar { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.85rem 1rem; border-bottom:1px solid #e8eaf0; }
+.directory-search { display:flex; width:min(620px,70%); min-width:180px; align-items:center; gap:.7rem; padding:0 .85rem; border:1px solid #cfd3df; border-radius:11px; color:#687080; }
+.directory-search:focus-within { border-color:var(--directory-accent); box-shadow:0 0 0 3px rgb(104 117 223 / 13%); }
+.directory-search>span { font-size:1.5rem; line-height:1; }
+.directory-search input { width:100%; min-width:0; padding:.7rem 0; border:0; outline:0; background:transparent; color:#263044; }
+.directory-filter { width:min(230px,30%); padding:.7rem .8rem; border:1px solid #cfd3df; border-radius:11px; background:white; color:#343c4c; }
+.directory-error { margin:0; padding:.8rem 1rem; border-bottom:1px solid #f5cdcf; background:#fff5f5; color:#a52c39; }
+.directory-table-scroll { max-height:min(62vh,680px); overflow:auto; }
+.directory-table { width:100%; min-width:650px; border-collapse:collapse; text-align:left; }
+.directory-table th { position:sticky; z-index:1; top:0; padding:.9rem 1.25rem; border-bottom:1px solid #e0e3eb; background:#f4f5f8; color:#4c5361; font-size:.78rem; font-weight:700; letter-spacing:.045em; text-transform:uppercase; }
+.directory-table td { padding:.9rem 1.25rem; border-bottom:1px solid #eceef3; color:#3a4150; font-size:.92rem; }
+.directory-table tbody tr:last-child td { border-bottom:0; }.directory-table tbody tr:hover { background:#fafaff; }
+.directory-row-clickable { cursor:pointer; }
+.directory-row-clickable:focus { outline:2px solid #6875df; outline-offset:-2px; }
+.directory-actions-heading,.directory-actions { width:170px; text-align:center; white-space:nowrap; }
+.directory-actions { display:flex; justify-content:center; align-items:center; gap:.8rem; }
+.directory-actions a { color:#5967d3; font-weight:700; }.directory-delete { padding:0; background:transparent; color:#ad4350; font-weight:600; }.directory-delete:hover { background:transparent; color:#8c2633; transform:none; }
+.directory-empty { height:190px; color:#768092!important; text-align:center; }
+.directory-empty span,.directory-empty strong,.directory-empty small { display:block; margin:.3rem auto; }
+.directory-empty span { color:#777fe0; font-size:1.65rem; }.directory-empty strong { color:#353d4d; }.directory-empty small { color:#7d8594; }
+.directory-footer { padding:.8rem 1.2rem; border-top:1px solid #e8eaf0; color:#7d8594; font-size:.84rem; }
+@media(max-width:700px) { .directory-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }.directory-heading { align-items:flex-start; flex-direction:column; }.directory-add { width:100%; }.directory-toolbar { align-items:stretch; flex-direction:column; }.directory-search,.directory-filter { width:100%; max-width:none; } }

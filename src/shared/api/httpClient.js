@@ -1,11 +1,15 @@
-// C:/Users/DELL/Downloads/projet_mission/mission-frontend/src/shared/api/httpClient.js
 import axios from 'axios';
 import { tokenStorage } from '../auth/tokenStorage.js';
 import { endpoints } from './endpoints.js';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || '';
+const VITE_API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+const baseURL = VITE_API_BASE_URL || '';
+
 export const rawClient = axios.create({ baseURL });
+
 const httpClient = axios.create({ baseURL });
+
 let refreshing = null;
 
 httpClient.interceptors.request.use((config) => {
@@ -14,30 +18,43 @@ httpClient.interceptors.request.use((config) => {
   return config;
 });
 
-httpClient.interceptors.response.use((response) => response, async (error) => {
-  const original = error.config;
-  if (error.response?.status !== 401 || !original || original._retry || original.url?.includes('/refresh')) {
-    return Promise.reject(error);
+httpClient.interceptors.response.use((response) => response, async (e) => {
+  const original = e.config;
+
+  if (e.response?.status !== 401 || !original || original._retry || original.url?.includes('/refresh')) {
+    return Promise.reject(e);
   }
+
   original._retry = true;
+
   const refreshToken = tokenStorage.getRefreshToken();
+  
   if (!refreshToken) {
     tokenStorage.clear();
-    if (window.location.pathname !== '/login') window.location.assign('/login');
-    return Promise.reject(error);
+    
+    if (window.location.pathname !== '/login') 
+      window.location.assign('/login');
+    
+    return Promise.reject(e);
   }
+
   if (!refreshing) {
-    refreshing = rawClient.post(endpoints.refresh, { refreshToken })
+    refreshing = rawClient
+      .post(endpoints.refresh, { refreshToken })
       .then(({ data }) => { tokenStorage.setTokens(data); return data.accessToken; })
       .finally(() => { refreshing = null; });
   }
+
   try {
     const accessToken = await refreshing;
-    original.headers = { ...original.headers, Authorization: `Bearer ${accessToken}` };
+    original.headers = { 
+      ...original.headers, Authorization: `Bearer ${accessToken}` 
+    };
     return httpClient(original);
   } catch (refreshError) {
     tokenStorage.clear();
-    if (window.location.pathname !== '/login') window.location.assign('/login');
+    if (window.location.pathname !== '/login') 
+      window.location.assign('/login');
     return Promise.reject(refreshError);
   }
 });

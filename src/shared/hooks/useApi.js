@@ -1,4 +1,3 @@
-// C:/Users/DELL/Downloads/projet_mission/mission-frontend/src/shared/hooks/useApi.js
 import { useCallback, useState } from 'react'
 
 export function useApi(apiCall) {
