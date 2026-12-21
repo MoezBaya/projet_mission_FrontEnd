@@ -11,6 +11,7 @@ import VehiculeDetailPage from './modules/vehicule/ui/VehiculeDetailPage.jsx';
 import MissionListPage from './modules/mission/ui/MissionListPage.jsx';
 import MissionFormPage from './modules/mission/ui/MissionFormPage.jsx';
 import NotificationsPage from './modules/notification/ui/NotificationsPage.jsx';
+import AlertesPanel from './modules/notification/ui/AlertesPanel.jsx';
 
 import Layout from './shared/components/Layout.jsx';
 import ProtectedRoute from './shared/components/ProtectedRoute.jsx';
@@ -26,6 +27,8 @@ function Home() {
       <p className="eyebrow">ESPACE DE TRAVAIL</p>
       <h1>Vue d’ensemble</h1>
       <p className="lead">Bienvenue dans votre espace de gestion des missions.</p>
+
+      <AlertesPanel limit={5} title={role === 'CHAUFFEUR' ? 'Mon permis' : 'Alertes et échéances'} />
 
       {role === 'CHAUFFEUR' && (
         <p>Consultez vos missions assignées.</p>

@@ -2,30 +2,29 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, CalendarDays, CarFront, ChevronRight,
-  CircleCheck, ClipboardList, Download, Edit3, Fuel, Gauge, MapPin,
+  CircleCheck, ClipboardList, Edit3, Fuel, Gauge, MapPin,
   Printer, Plus, ShieldCheck, Trash2, Wrench
 } from 'lucide-react';
 import Badge from '../../../shared/components/Badge.jsx';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.jsx';
-import Modal from '../../../shared/components/Modal.jsx';
 import Toast from '../../../shared/components/Toast.jsx';
+import FichierPreview from '../../../shared/components/FichierPreview.jsx';
+import AlertesPanel from '../../notification/ui/AlertesPanel.jsx';
+import { AccidentForm, DocumentForm, EntretienForm } from './VehiculeForms.jsx';
 import { getErrorMessage } from '../../../shared/utils/errors.js';
 import vehicleImage from '../../../assets/img/SUV.webp';
 import { vehiculeService } from '../application/vehiculeService.js';
 import { getDocumentStatus, getVehicleStatusLabel, VEHICLE_STATUS_OPTIONS } from '../domain/vehicule.js';
+import { DOCUMENT_TYPES, delai, labelOf, money } from '../domain/papiers.js';
 
 const date = (value) => value ? new Date(value).toLocaleDateString('fr-FR') : '—';
-const maintenanceForm = { type: '', description: '', dateEntretien: '', kilometrage: '', garage: '', facture: '' };
-const initialAccidentForm = { type: '', description: '', dateAccident: '', lieu: '', constat: '', responsable: '', numeroDossier: '', rapport: '' };
+const PAPIERS_OBLIGATOIRES = ['CARTE_GRISE', 'ASSURANCE', 'VIGNETTE'];
 
 export default function VehiculeDetailPage() {
   const { id } = useParams();
   const [vehicle, setVehicle] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [documentForm, setDocumentForm] = useState({ type: 'ASSURANCE', numero: '', dateEmission: '', dateExpiration: '', fichier: '' });
-  const [entretienForm, setEntretienForm] = useState(maintenanceForm);
-  const [accidentForm, setAccidentForm] = useState(initialAccidentForm);
   const [confirm, setConfirm] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState(null);
@@ -58,32 +57,23 @@ export default function VehiculeDetailPage() {
     }
   }
 
-  async function submitDocument(event) {
-    event.preventDefault();
-    if (await mutate(() => vehiculeService.ajouterDocument(id, documentForm))) {
-      setDocumentForm({ type: 'ASSURANCE', numero: '', dateEmission: '', dateExpiration: '', fichier: '' });
-      setModal(null);
-      notify('Document ajouté avec succès');
-    }
-  }
+  const submitDocument = async (payload) => {
+    const ok = await mutate(() => vehiculeService.ajouterDocument(id, payload));
+    if (ok) { setModal(null); notify('Papier ajouté avec succès'); }
+    return ok;
+  };
 
-  async function submitEntretien(event) {
-    event.preventDefault();
-    if (await mutate(() => vehiculeService.ajouterEntretien(id, { ...entretienForm, kilometrage: Number(entretienForm.kilometrage) }))) {
-      setEntretienForm(maintenanceForm);
-      setModal(null);
-      notify('Entretien enregistré avec succès');
-    }
-  }
+  const submitEntretien = async (payload) => {
+    const ok = await mutate(() => vehiculeService.ajouterEntretien(id, payload));
+    if (ok) { setModal(null); notify('Entretien enregistré avec succès'); }
+    return ok;
+  };
 
-  async function submitAccident(event) {
-    event.preventDefault();
-    if (await mutate(() => vehiculeService.ajouterAccident(id, accidentForm))) {
-      setAccidentForm(initialAccidentForm);
-      setModal(null);
-      notify('Accident enregistré avec succès');
-    }
-  }
+  const submitAccident = async (payload) => {
+    const ok = await mutate(() => vehiculeService.ajouterAccident(id, payload));
+    if (ok) { setModal(null); notify('Accident enregistré avec succès'); }
+    return ok;
+  };
 
   async function remove(kind, itemId) {
     const succeeded = await mutate(() =>
@@ -112,25 +102,39 @@ export default function VehiculeDetailPage() {
       id: item.id ?? `entretien-${index}`,
       kind: 'entretiens',
       date: item.dateEntretien,
-      title: item.type || 'Entretien',
+      title: item.libelleType || 'Entretien',
       description: item.description || 'Entretien du véhicule',
-      meta: [item.kilometrage != null ? `${Number(item.kilometrage).toLocaleString('fr-FR')} km` : null, item.garage].filter(Boolean),
-      link: item.facture,
-      linkLabel: 'Voir la facture',
+      meta: [
+        item.kilometrage != null ? `${Number(item.kilometrage).toLocaleString('fr-FR')} km` : null,
+        item.garage,
+        item.numeroFacture ? `Facture ${item.numeroFacture}` : null,
+        item.prochaineEcheance ? `Prochain : ${date(item.prochaineEcheance)}` : null,
+      ].filter(Boolean),
+      amount: item.montant,
+      files: [{ nom: item.facture, label: 'Facture' }],
       raw: item
     })),
     ...accidents.map((item, index) => ({
       id: item.id ?? `accident-${index}`,
       kind: 'accidents',
       date: item.dateAccident,
-      title: item.type || 'Accident',
+      title: item.libelleType || 'Accident',
       description: item.description || 'Incident enregistré',
-      meta: [item.lieu, item.responsable, item.numeroDossier].filter(Boolean),
-      link: item.rapport,
-      linkLabel: 'Voir le rapport',
+      meta: [
+        item.lieu,
+        item.assureur,
+        item.numeroDossier ? `Dossier ${item.numeroDossier}` : null,
+        item.responsable ? 'Responsabilité engagée' : 'Non responsable',
+      ].filter(Boolean),
+      amount: item.montantDommages,
+      files: [{ nom: item.constat, label: 'PV de constat' }, { nom: item.rapport, label: 'Rapport' }],
       raw: item
     }))
   ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)), [entretiens, accidents]);
+
+  const coutEntretiens = entretiens.reduce((total, item) => total + Number(item.montant || 0), 0);
+  const dernierEntretien = [...entretiens].sort((a, b) => new Date(b.dateEntretien) - new Date(a.dateEntretien))[0];
+  const papiersManquants = PAPIERS_OBLIGATOIRES.filter((type) => !documents.some((d) => d.type === type));
 
   if (loading) {
     return (
@@ -229,34 +233,46 @@ export default function VehiculeDetailPage() {
             <div className="vehicle-card-header">
               <div>
                 <span className="vehicle-section-label">Administration</span>
-                <h2>Documents administratifs</h2>
+                <h2>Papiers du véhicule</h2>
               </div>
-              <button type="button" className="button secondary" onClick={() => setModal('document')}><Plus size={16} /> Ajouter</button>
+              <button type="button" className="button secondary" onClick={() => setModal('document')}><Plus size={16} /> Ajouter un papier</button>
             </div>
+
+            {papiersManquants.map((type) => (
+              <div className="papier-manquant" key={type}>
+                <AlertTriangle size={18} />
+                <span><strong>{labelOf(DOCUMENT_TYPES, type)}</strong> n’est pas enregistré(e).</span>
+                <button type="button" className="secondary" onClick={() => setModal('document')}>Ajouter</button>
+              </div>
+            ))}
 
             {documents.length === 0 ? (
               <div className="vehicle-empty-state">
                 <FileIcon />
-                <strong>Aucun document enregistré</strong>
-                <span>Ajoutez les documents administratifs du véhicule.</span>
+                <strong>Aucun papier enregistré</strong>
+                <span>Photographiez la carte grise, l’assurance ou la vignette : les dates sont lues automatiquement.</span>
               </div>
             ) : (
               <div className="document-table">
                 {documents.map((item, index) => {
                   const status = getDocumentStatus(item);
                   return (
-                    <article className="document-row" key={item.id ?? index}>
+                    <article className={`document-row document-row--${(item.niveauAlerte || 'VALIDE').toLowerCase()}`} key={item.id ?? index}>
                       <div className="document-icon"><ShieldCheck size={18} /></div>
                       <div className="document-main">
                         <strong>{item.libelleType || item.type || 'Document'}</strong>
-                        <span>{item.numero || 'Sans numéro'}</span>
+                        <span>{[item.numero || 'Sans numéro', item.organisme].filter(Boolean).join(' · ')}</span>
                       </div>
                       <div className="document-date"><span>Émission</span><strong>{date(item.dateEmission)}</strong></div>
-                      <div className="document-date"><span>Expiration</span><strong>{date(item.dateExpiration)}</strong></div>
+                      <div className="document-date">
+                        <span>Expiration</span>
+                        <strong>{date(item.dateExpiration)}</strong>
+                        {item.joursRestants != null && <small className="document-delai">{delai(item.joursRestants)}</small>}
+                      </div>
                       <Badge variant={status.variant}>{status.label}</Badge>
                       <div className="document-actions">
-                        {item.fichier && <a className="icon-button" href={item.fichier} target="_blank" rel="noreferrer" aria-label="Consulter le document"><Download size={16} /></a>}
-                        {item.id != null && <button type="button" className="icon-button danger-icon" aria-label="Supprimer le document" onClick={() => setConfirm({ kind: 'documents', id: item.id, title: 'Supprimer ce document', message: 'Cette action supprimera définitivement le document.' })}><Trash2 size={16} /></button>}
+                        <FichierPreview nom={item.fichier} label={item.libelleType || 'Document'} />
+                        {item.id != null && <button type="button" className="icon-button danger-icon" aria-label="Supprimer le papier" onClick={() => setConfirm({ kind: 'documents', id: item.id, title: 'Supprimer ce papier', message: 'Cette action supprimera définitivement le papier et son historique.' })}><Trash2 size={16} /></button>}
                       </div>
                     </article>
                   );
@@ -271,7 +287,10 @@ export default function VehiculeDetailPage() {
                 <span className="vehicle-section-label">Activité</span>
                 <h2>Historique du véhicule</h2>
               </div>
-              <button type="button" className="button secondary" onClick={() => setModal('entretien')}><Plus size={16} /> Ajouter</button>
+              <div className="vehicle-header-actions">
+                <button type="button" className="button secondary" onClick={() => setModal('entretien')}><Wrench size={16} /> Entretien</button>
+                <button type="button" className="button secondary" onClick={() => setModal('accident')}><AlertTriangle size={16} /> Accident</button>
+              </div>
             </div>
             {timeline.length === 0 ? (
               <div className="vehicle-empty-state">
@@ -291,9 +310,14 @@ export default function VehiculeDetailPage() {
                       </div>
                       <p>{item.description}</p>
                       {item.meta.length > 0 && <div className="timeline-meta">{item.meta.map((value, index) => <span key={index}>{value}</span>)}</div>}
+                      {item.amount != null && <p className="timeline-amount">{item.kind === 'accidents' ? 'Dommages' : 'Coût'} : <strong>{money(item.amount)}</strong></p>}
+                      {item.files.some((f) => f.nom) && (
+                        <div className="timeline-files">
+                          {item.files.filter((f) => f.nom).map((f) => <figure key={f.label}><FichierPreview nom={f.nom} label={f.label} /><figcaption>{f.label}</figcaption></figure>)}
+                        </div>
+                      )}
                       <div className="timeline-actions">
-                        {item.link && <a href={item.link} target="_blank" rel="noreferrer">{item.linkLabel}</a>}
-                        {item.raw.id != null && <button type="button" className="text-button danger-text" onClick={() => setConfirm({ kind: item.kind, id: item.raw.id, title: `Supprimer cet élément`, message: 'Cette action supprimera définitivement cet élément.' })}>Supprimer</button>}
+                        {item.raw.id != null && <button type="button" className="text-button danger-text" onClick={() => setConfirm({ kind: item.kind, id: item.raw.id, title: 'Supprimer cet élément', message: 'Cette action supprimera définitivement cet élément.' })}>Supprimer</button>}
                       </div>
                     </div>
                   </article>
@@ -304,6 +328,20 @@ export default function VehiculeDetailPage() {
         </main>
 
         <aside className="vehicle-detail-sidebar">
+          <AlertesPanel vehiculeId={id} limit={4} title="Alertes du véhicule" />
+
+          <section className="vehicle-card">
+            <div className="vehicle-card-header vehicle-card-header--compact">
+              <div><span className="vehicle-section-label">Historique</span><h2>Synthèse</h2></div>
+            </div>
+            <div className="historique-stats">
+              <div><strong>{entretiens.length}</strong><span>Entretiens</span></div>
+              <div><strong>{accidents.length}</strong><span>Accidents</span></div>
+              <div><strong>{money(coutEntretiens)}</strong><span>Coût entretiens</span></div>
+              <div><strong>{dernierEntretien ? date(dernierEntretien.dateEntretien) : '—'}</strong><span>Dernier entretien</span></div>
+            </div>
+          </section>
+
           <section className="vehicle-card vehicle-status-card">
             <div className="vehicle-card-header vehicle-card-header--compact">
               <div><span className="vehicle-section-label">État opérationnel</span><h2>Statut actuel</h2></div>
@@ -343,50 +381,9 @@ export default function VehiculeDetailPage() {
         </aside>
       </div>
 
-      <Modal open={modal === 'document'} title="Ajouter un document" description="Renseignez les informations du document administratif." onClose={() => setModal(null)}>
-        <form className="modal-form" onSubmit={submitDocument}>
-          <label>Type<select value={documentForm.type} onChange={(event) => setDocumentForm({ ...documentForm, type: event.target.value })}>{['VIGNETTE', 'CARTE_GRISE', 'ASSURANCE', 'PERMIS', 'CONTROLE_TECHNIQUE', 'AUTRE'].map((type) => <option key={type}>{type}</option>)}</select></label>
-          <label>Numéro<input value={documentForm.numero} onChange={(event) => setDocumentForm({ ...documentForm, numero: event.target.value })} /></label>
-          <div className="modal-form-grid">
-            <label>Date d’émission<input type="date" value={documentForm.dateEmission} onChange={(event) => setDocumentForm({ ...documentForm, dateEmission: event.target.value })} /></label>
-            <label>Date d’expiration<input type="date" value={documentForm.dateExpiration} onChange={(event) => setDocumentForm({ ...documentForm, dateExpiration: event.target.value })} /></label>
-          </div>
-          <label>Lien du fichier<input type="url" value={documentForm.fichier} onChange={(event) => setDocumentForm({ ...documentForm, fichier: event.target.value })} /></label>
-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Ajouter le document</button></div>
-        </form>
-      </Modal>
-
-      <Modal open={modal === 'entretien'} title="Planifier un entretien" description="Enregistrer une intervention ou une maintenance." onClose={() => setModal(null)}>
-        <form className="modal-form" onSubmit={submitEntretien}>
-          <label>Type<input required value={entretienForm.type} onChange={(event) => setEntretienForm({ ...entretienForm, type: event.target.value })} /></label>
-          <label>Description<input value={entretienForm.description} onChange={(event) => setEntretienForm({ ...entretienForm, description: event.target.value })} /></label>
-          <div className="modal-form-grid">
-            <label>Date<input type="date" required value={entretienForm.dateEntretien} onChange={(event) => setEntretienForm({ ...entretienForm, dateEntretien: event.target.value })} /></label>
-            <label>Kilométrage<input type="number" min="0" required value={entretienForm.kilometrage} onChange={(event) => setEntretienForm({ ...entretienForm, kilometrage: event.target.value })} /></label>
-          </div>
-          <label>Garage<input value={entretienForm.garage} onChange={(event) => setEntretienForm({ ...entretienForm, garage: event.target.value })} /></label>
-          <label>Lien facture<input type="url" value={entretienForm.facture} onChange={(event) => setEntretienForm({ ...entretienForm, facture: event.target.value })} /></label>
-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Enregistrer</button></div>
-        </form>
-      </Modal>
-
-      <Modal open={modal === 'accident'} title="Déclarer un accident" description="Ajouter un nouvel événement à l’historique." onClose={() => setModal(null)}>
-        <form className="modal-form" onSubmit={submitAccident}>
-          <label>Type<input required value={accidentForm.type} onChange={(event) => setAccidentForm({ ...accidentForm, type: event.target.value })} /></label>
-          <label>Description<input value={accidentForm.description} onChange={(event) => setAccidentForm({ ...accidentForm, description: event.target.value })} /></label>
-          <div className="modal-form-grid">
-            <label>Date<input type="date" required value={accidentForm.dateAccident} onChange={(event) => setAccidentForm({ ...accidentForm, dateAccident: event.target.value })} /></label>
-            <label>Lieu<input value={accidentForm.lieu} onChange={(event) => setAccidentForm({ ...accidentForm, lieu: event.target.value })} /></label>
-          </div>
-          <label>Constat<input value={accidentForm.constat} onChange={(event) => setAccidentForm({ ...accidentForm, constat: event.target.value })} /></label>
-          <div className="modal-form-grid">
-            <label>Responsable<input value={accidentForm.responsable} onChange={(event) => setAccidentForm({ ...accidentForm, responsable: event.target.value })} /></label>
-            <label>Numéro de dossier<input value={accidentForm.numeroDossier} onChange={(event) => setAccidentForm({ ...accidentForm, numeroDossier: event.target.value })} /></label>
-          </div>
-          <label>Lien du rapport<input type="url" value={accidentForm.rapport} onChange={(event) => setAccidentForm({ ...accidentForm, rapport: event.target.value })} /></label>
-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Ajouter l’accident</button></div>
-        </form>
-      </Modal>
+      <DocumentForm open={modal === 'document'} onClose={() => setModal(null)} onSubmit={submitDocument} />
+      <EntretienForm open={modal === 'entretien'} onClose={() => setModal(null)} onSubmit={submitEntretien} />
+      <AccidentForm open={modal === 'accident'} onClose={() => setModal(null)} onSubmit={submitAccident} />
 
       <ConfirmDialog open={Boolean(confirm)} title={confirm?.title} message={confirm?.message} onCancel={() => setConfirm(null)} onConfirm={() => remove(confirm.kind, confirm.id)} />
       <Toast toast={toast} />

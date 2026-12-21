@@ -42,32 +42,32 @@ export const vehiculeService = {
 
   async ajouterDocument(id, document) {
     const { data } = await vehiculeApi.addDocument(id, document);
-    return data;
+    return toVehicule(data);
   },
 
   async supprimerDocument(id, documentId) {
     const { data } = await vehiculeApi.removeDocument(id, documentId);
-    return data;
+    return toVehicule(data);
   },
 
   async ajouterEntretien(id, entretien) {
     const { data } = await vehiculeApi.addMaintenance(id, entretien);
-    return data;
+    return toVehicule(data);
   },
 
   async supprimerEntretien(id, entretienId) {
     const { data } = await vehiculeApi.removeMaintenance(id, entretienId);
-    return data;
+    return toVehicule(data);
   },
 
   async ajouterAccident(id, accident) {
     const { data } = await vehiculeApi.addAccident(id, accident);
-    return data;
+    return toVehicule(data);
   },
 
   async supprimerAccident(id, accidentId) {
     const { data } = await vehiculeApi.removeAccident(id, accidentId);
-    return data;
+    return toVehicule(data);
   },
   
   empty: emptyVehicule,

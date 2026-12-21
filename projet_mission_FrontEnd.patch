@@ -1,0 +1,1456 @@
+diff --git a/package-lock.json b/package-lock.json
+index ce99e83..9ee7bdd 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -864,9 +864,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -881,9 +878,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -898,9 +892,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -915,9 +906,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -932,9 +920,6 @@
+         "loong64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -949,9 +934,6 @@
+         "loong64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -966,9 +948,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -983,9 +962,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1000,9 +976,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1017,9 +990,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1034,9 +1004,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1051,9 +1018,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1068,9 +1032,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+diff --git a/src/main.jsx b/src/main.jsx
+index f88fe8e..4a6217a 100644
+--- a/src/main.jsx
++++ b/src/main.jsx
+@@ -2,6 +2,7 @@
+ import { StrictMode } from 'react'
+ import { createRoot } from 'react-dom/client'
+ import './styles/index.css'
++import './styles/alertes.css'
+ import App from './App.jsx'
+ 
+ createRoot(document.getElementById('root')).render(
+diff --git a/src/modules/notification/application/notificationService.js b/src/modules/notification/application/notificationService.js
+index 8f72fa3..cb05532 100644
+--- a/src/modules/notification/application/notificationService.js
++++ b/src/modules/notification/application/notificationService.js
+@@ -3,15 +3,12 @@ import { endpoints } from '../../../shared/api/endpoints.js';
+ 
+ export const notificationService = {
+   async lister() {
+-    const { data } = await httpClient.get(endpoints.notifications);
++    const { data } = await httpClient.get(endpoints.notifications, { params: { size: 100 } });
+     return Array.isArray(data) ? data : (data.content ?? []);
+   },
+   async nonLues() {
+-    // Le backend expose la collection globale ; le sous-chemin /non-lues
+-    // n'est pas disponible sur toutes les versions de l'API.
+-    const { data } = await httpClient.get(endpoints.notifications);
+-    const items = Array.isArray(data) ? data : (data.content ?? []);
+-    return items.filter((item) => !(item.lue ?? item.lu ?? item.read));
++    const { data } = await httpClient.get(`${endpoints.notifications}/non-lues`);
++    return Array.isArray(data) ? data : (data.content ?? []);
+   },
+   async marquerLue(id) {
+     await httpClient.patch(`${endpoints.notifications}/${id}/lue`);
+diff --git a/src/modules/notification/infrastructure/alerteApi.js b/src/modules/notification/infrastructure/alerteApi.js
+new file mode 100644
+index 0000000..e0e2fd0
+--- /dev/null
++++ b/src/modules/notification/infrastructure/alerteApi.js
+@@ -0,0 +1,9 @@
++import httpClient from '../../../shared/api/httpClient.js';
++import { endpoints } from '../../../shared/api/endpoints.js';
++
++export const alerteApi = {
++  async lister() {
++    const { data } = await httpClient.get(endpoints.alertes);
++    return Array.isArray(data) ? data : [];
++  },
++};
+diff --git a/src/modules/notification/ui/AlertesPanel.jsx b/src/modules/notification/ui/AlertesPanel.jsx
+new file mode 100644
+index 0000000..e883333
+--- /dev/null
++++ b/src/modules/notification/ui/AlertesPanel.jsx
+@@ -0,0 +1,98 @@
++import { useEffect, useMemo, useState } from 'react';
++import { Link } from 'react-router-dom';
++import { AlertTriangle, CalendarClock, ChevronRight, CircleCheck, FileWarning, ShieldAlert, Wrench } from 'lucide-react';
++import { alerteApi } from '../infrastructure/alerteApi.js';
++import { GRAVITES, dateFr } from '../../vehicule/domain/papiers.js';
++
++const ICONES = {
++  DOCUMENT_VEHICULE: ShieldAlert,
++  DOCUMENT_MANQUANT: FileWarning,
++  PERMIS: CalendarClock,
++  ENTRETIEN: Wrench,
++};
++
++function lien(alerte) {
++  if (alerte.vehiculeId != null) return `/vehicules/${alerte.vehiculeId}`;
++  if (alerte.chauffeurId != null) return '/chauffeurs';
++  return null;
++}
++
++/**
++ * Alertes d'échéance en direct : papiers expirés ou proches de l'expiration
++ * (J-30, J-15, J-7), papiers obligatoires manquants, permis et entretiens.
++ * Avec `vehiculeId`, seules les alertes de ce véhicule sont affichées.
++ */
++export default function AlertesPanel({ vehiculeId = null, limit = 5, title = 'Alertes et échéances' }) {
++  const [alertes, setAlertes] = useState(null);
++  const [error, setError] = useState(false);
++  const [tout, setTout] = useState(false);
++
++  useEffect(() => {
++    let active = true;
++    alerteApi.lister()
++      .then((items) => active && setAlertes(items))
++      .catch(() => active && setError(true));
++    return () => { active = false; };
++  }, []);
++
++  const visibles = useMemo(
++    () => (alertes ?? []).filter((a) => vehiculeId == null || String(a.vehiculeId) === String(vehiculeId)),
++    [alertes, vehiculeId],
++  );
++  const compte = (gravite) => visibles.filter((a) => a.gravite === gravite).length;
++  const affichees = tout ? visibles : visibles.slice(0, limit);
++
++  if (error) return null;
++  return (
++    <section className="alertes-panel" aria-label={title}>
++      <header className="alertes-head">
++        <div>
++          <span className="vehicle-section-label">Surveillance</span>
++          <h2>{title}</h2>
++        </div>
++        {visibles.length > 0 && (
++          <div className="alertes-compteurs">
++            {['CRITIQUE', 'URGENT', 'ATTENTION', 'INFO'].map((g) => compte(g) > 0 && (
++              <span key={g} className={`alerte-compteur alerte-compteur--${GRAVITES[g].tone}`} title={GRAVITES[g].label}>{compte(g)}</span>
++            ))}
++          </div>
++        )}
++      </header>
++
++      {alertes === null && <div className="loading-skeleton alertes-skeleton" />}
++
++      {alertes !== null && visibles.length === 0 && (
++        <p className="alertes-ok"><CircleCheck size={18} /> Tout est en règle : aucune échéance à surveiller.</p>
++      )}
++
++      <ul className="alertes-liste">
++        {affichees.map((a) => {
++          const Icone = ICONES[a.categorie] ?? AlertTriangle;
++          const cible = lien(a);
++          const corps = (
++            <>
++              <span className="alerte-icone"><Icone size={18} /></span>
++              <span className="alerte-texte">
++                <strong>{a.titre}</strong>
++                <small>{a.vehiculeId != null && a.immatriculation ? `${a.immatriculation} · ` : ''}{a.echeance ? `Échéance : ${dateFr(a.echeance)}` : a.message}</small>
++              </span>
++              <span className="alerte-gravite">{GRAVITES[a.gravite]?.label}</span>
++              {cible && <ChevronRight size={16} className="alerte-fleche" />}
++            </>
++          );
++          return (
++            <li key={a.cle} className={`alerte alerte--${GRAVITES[a.gravite]?.tone ?? 'info'}`}>
++              {cible && vehiculeId == null ? <Link to={cible}>{corps}</Link> : <div>{corps}</div>}
++            </li>
++          );
++        })}
++      </ul>
++
++      {visibles.length > limit && (
++        <button type="button" className="secondary alertes-plus" onClick={() => setTout((v) => !v)}>
++          {tout ? 'Réduire' : `Voir les ${visibles.length} alertes`}
++        </button>
++      )}
++    </section>
++  );
++}
+diff --git a/src/modules/notification/ui/NotificationsPage.jsx b/src/modules/notification/ui/NotificationsPage.jsx
+index 164b824..759ad0c 100644
+--- a/src/modules/notification/ui/NotificationsPage.jsx
++++ b/src/modules/notification/ui/NotificationsPage.jsx
+@@ -1,7 +1,19 @@
+-import { useEffect, useState } from 'react';
++import { useEffect, useMemo, useState } from 'react';
++import { Link } from 'react-router-dom';
++import { Bell, CheckCheck } from 'lucide-react';
+ import Badge from '../../../shared/components/Badge.jsx';
+ import { getErrorMessage } from '../../../shared/utils/errors.js';
+ import { notificationService } from '../application/notificationService.js';
++import { GRAVITES } from '../../vehicule/domain/papiers.js';
++import AlertesPanel from './AlertesPanel.jsx';
++
++const VARIANTS = { CRITIQUE: 'danger', URGENT: 'danger', ATTENTION: 'warning', INFO: 'info' };
++
++function cible(item) {
++  if (item.referenceType === 'VEHICULE' && item.referenceId != null) return `/vehicules/${item.referenceId}`;
++  if (item.referenceType === 'CHAUFFEUR') return '/chauffeurs';
++  return null;
++}
+ 
+ export default function NotificationsPage() {
+   const [notifications, setNotifications] = useState([]);
+@@ -35,19 +47,47 @@ export default function NotificationsPage() {
+     }
+   }
+ 
+-  const visible = filter === 'unread' ? notifications.filter((item) => !item.lue) : notifications;
++  const visible = useMemo(() => {
++    if (filter === 'unread') return notifications.filter((item) => !item.lue);
++    if (filter === 'urgent') return notifications.filter((item) => ['CRITIQUE', 'URGENT'].includes(item.gravite));
++    return notifications;
++  }, [notifications, filter]);
++
+   return (
+     <section className="page">
+-      <div className="directory-heading"><div><p className="eyebrow">ACTIVITÉ</p><h1>Notifications</h1></div><button type="button" onClick={markAll}>Tout marquer comme lu</button></div>
++      <div className="directory-heading">
++        <div><p className="eyebrow">ACTIVITÉ</p><h1>Notifications</h1></div>
++        <button type="button" onClick={markAll}><CheckCheck size={16} /> Tout marquer comme lu</button>
++      </div>
+       {error && <p className="error-banner" role="alert">{error}</p>}
+-      <div className="directory-toolbar"><select className="directory-filter" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">Toutes</option><option value="unread">Non lues</option></select></div>
++
++      <AlertesPanel limit={4} title="Échéances à surveiller" />
++
++      <div className="directory-toolbar">
++        <select className="directory-filter" value={filter} onChange={(event) => setFilter(event.target.value)}>
++          <option value="all">Toutes</option>
++          <option value="unread">Non lues</option>
++          <option value="urgent">Urgentes et critiques</option>
++        </select>
++      </div>
+       <div className="notification-list">
+-        {visible.length === 0 ? <p className="directory-empty">Aucune notification</p> : visible.map((item) => (
+-          <article className={`notification-item${item.lue ? '' : ' notification-item--unread'}`} key={item.id}>
+-            <div><Badge variant={item.lue ? 'neutral' : 'info'}>{item.type}</Badge><p>{item.message}</p><small>{item.date ? new Date(item.date).toLocaleString('fr-FR') : ''}</small></div>
+-            {!item.lue && <button type="button" className="secondary" onClick={() => markRead(item.id)}>Marquer comme lue</button>}
+-          </article>
+-        ))}
++        {visible.length === 0 ? <p className="directory-empty">Aucune notification</p> : visible.map((item) => {
++          const lien = cible(item);
++          return (
++            <article className={`notification-item notification-item--${(item.gravite || 'INFO').toLowerCase()}${item.lue ? '' : ' notification-item--unread'}`} key={item.id}>
++              <span className="notification-item-icon"><Bell size={18} /></span>
++              <div>
++                <Badge variant={item.lue ? 'neutral' : (VARIANTS[item.gravite] || 'info')}>{GRAVITES[item.gravite]?.label || 'Information'}</Badge>
++                <p>{item.message}</p>
++                <small>{item.dateCreation ? new Date(item.dateCreation).toLocaleString('fr-FR') : ''}</small>
++              </div>
++              <div className="notification-item-actions">
++                {lien && <Link className="button secondary" to={lien} onClick={() => !item.lue && markRead(item.id)}>Ouvrir</Link>}
++                {!item.lue && <button type="button" className="secondary" onClick={() => markRead(item.id)}>Marquer comme lue</button>}
++              </div>
++            </article>
++          );
++        })}
+       </div>
+     </section>
+   );
+diff --git a/src/modules/vehicule/application/vehiculeService.js b/src/modules/vehicule/application/vehiculeService.js
+index da98d39..aa375d7 100644
+--- a/src/modules/vehicule/application/vehiculeService.js
++++ b/src/modules/vehicule/application/vehiculeService.js
+@@ -42,32 +42,32 @@ export const vehiculeService = {
+ 
+   async ajouterDocument(id, document) {
+     const { data } = await vehiculeApi.addDocument(id, document);
+-    return data;
++    return toVehicule(data);
+   },
+ 
+   async supprimerDocument(id, documentId) {
+     const { data } = await vehiculeApi.removeDocument(id, documentId);
+-    return data;
++    return toVehicule(data);
+   },
+ 
+   async ajouterEntretien(id, entretien) {
+     const { data } = await vehiculeApi.addMaintenance(id, entretien);
+-    return data;
++    return toVehicule(data);
+   },
+ 
+   async supprimerEntretien(id, entretienId) {
+     const { data } = await vehiculeApi.removeMaintenance(id, entretienId);
+-    return data;
++    return toVehicule(data);
+   },
+ 
+   async ajouterAccident(id, accident) {
+     const { data } = await vehiculeApi.addAccident(id, accident);
+-    return data;
++    return toVehicule(data);
+   },
+ 
+   async supprimerAccident(id, accidentId) {
+     const { data } = await vehiculeApi.removeAccident(id, accidentId);
+-    return data;
++    return toVehicule(data);
+   },
+   
+   empty: emptyVehicule,
+diff --git a/src/modules/vehicule/domain/papiers.js b/src/modules/vehicule/domain/papiers.js
+new file mode 100644
+index 0000000..f94ee91
+--- /dev/null
++++ b/src/modules/vehicule/domain/papiers.js
+@@ -0,0 +1,84 @@
++/** Constantes et helpers partagés par les formulaires de papiers, entretiens et accidents. */
++
++export const DOCUMENT_TYPES = [
++  { value: 'ASSURANCE', label: 'Assurance', expiration: true },
++  { value: 'VIGNETTE', label: 'Vignette', expiration: true },
++  { value: 'CARTE_GRISE', label: 'Carte grise', expiration: false },
++  { value: 'CONTROLE_TECHNIQUE', label: 'Contrôle technique', expiration: true },
++  { value: 'PERMIS', label: 'Permis de conduire', expiration: true },
++  { value: 'AUTRE', label: 'Autre', expiration: false },
++];
++
++export const ENTRETIEN_TYPES = [
++  { value: 'VIDANGE', label: 'Vidange' },
++  { value: 'REVISION', label: 'Révision' },
++  { value: 'PREVENTIF', label: 'Entretien préventif' },
++  { value: 'CURATIF', label: 'Entretien curatif' },
++  { value: 'REPARATION', label: 'Réparation' },
++  { value: 'CONTROLE_TECHNIQUE', label: 'Contrôle technique' },
++  { value: 'AUTRE', label: 'Autre' },
++];
++
++export const ACCIDENT_TYPES = [
++  { value: 'COLLISION', label: 'Collision' },
++  { value: 'VOL', label: 'Vol' },
++  { value: 'INCENDIE', label: 'Incendie' },
++  { value: 'DEGRADATION', label: 'Dégradation' },
++  { value: 'AUTRE', label: 'Autre' },
++];
++
++/** Libellés des champs lus par l'OCR, affichés à l'utilisateur. */
++export const CHAMPS_LIBELLES = {
++  numero: 'Numéro',
++  dateEmission: 'Date d’émission',
++  dateExpiration: 'Date d’expiration',
++  organisme: 'Organisme',
++  immatriculation: 'Immatriculation',
++  numeroChassis: 'N° de châssis',
++  montant: 'Montant',
++  numeroFacture: 'N° de facture',
++  garage: 'Garage',
++  kilometrage: 'Kilométrage',
++  dateEvenement: 'Date',
++  lieu: 'Lieu',
++  numeroDossier: 'N° de dossier',
++};
++
++/** Niveaux d'alerte renvoyés par le backend. */
++export const NIVEAUX = {
++  EXPIRE: { label: 'Expiré', variant: 'danger', tone: 'critique' },
++  URGENT: { label: 'Urgent', variant: 'danger', tone: 'urgent' },
++  ATTENTION: { label: 'À renouveler', variant: 'warning', tone: 'attention' },
++  INFO: { label: 'Échéance proche', variant: 'info', tone: 'info' },
++  VALIDE: { label: 'Valide', variant: 'success', tone: 'valide' },
++  MANQUANT: { label: 'Manquant', variant: 'warning', tone: 'attention' },
++};
++
++export const GRAVITES = {
++  CRITIQUE: { label: 'Critique', tone: 'critique' },
++  URGENT: { label: 'Urgent', tone: 'urgent' },
++  ATTENTION: { label: 'Attention', tone: 'attention' },
++  INFO: { label: 'Information', tone: 'info' },
++};
++
++/** Remplace les chaînes vides par null : le backend refuse "" pour une date ou un nombre. */
++export const clean = (values) => Object.fromEntries(
++  Object.entries(values).map(([key, value]) => [key, value === '' || value === undefined ? null : value]),
++);
++
++export const dateFr = (value) => (value ? new Date(value).toLocaleDateString('fr-FR') : '—');
++
++export const money = (value) => (value == null ? '—' : `${Number(value).toLocaleString('fr-FR', {
++  minimumFractionDigits: 3, maximumFractionDigits: 3,
++})} DT`);
++
++export function delai(jours) {
++  if (jours == null) return '';
++  if (jours < -1) return `expiré depuis ${-jours} jours`;
++  if (jours === -1) return 'expiré hier';
++  if (jours === 0) return 'expire aujourd’hui';
++  if (jours === 1) return 'expire demain';
++  return `expire dans ${jours} jours`;
++}
++
++export const labelOf = (list, value) => list.find((item) => item.value === value)?.label ?? value ?? '—';
+diff --git a/src/modules/vehicule/domain/vehicule.js b/src/modules/vehicule/domain/vehicule.js
+index 2c348e2..1b4b669 100644
+--- a/src/modules/vehicule/domain/vehicule.js
++++ b/src/modules/vehicule/domain/vehicule.js
+@@ -146,7 +146,10 @@ export function getVehicleStatusLabel(status) {
+ }
+ 
+ export function getDocumentStatus(document) {
+-  if (document.expire) return { variant: 'danger', label: 'Expiré' };
+-  if (document.expireBientot) return { variant: 'warning', label: 'Expire bientôt' };
++  const niveau = document.niveauAlerte;
++  if (niveau === 'EXPIRE' || document.expire) return { variant: 'danger', label: 'Expiré' };
++  if (niveau === 'URGENT') return { variant: 'danger', label: 'Urgent' };
++  if (niveau === 'ATTENTION') return { variant: 'warning', label: 'À renouveler' };
++  if (niveau === 'INFO' || document.expireBientot) return { variant: 'info', label: 'Échéance proche' };
+   return { variant: 'success', label: 'Valide' };
+ }
+diff --git a/src/modules/vehicule/infrastructure/papierApi.js b/src/modules/vehicule/infrastructure/papierApi.js
+new file mode 100644
+index 0000000..9770095
+--- /dev/null
++++ b/src/modules/vehicule/infrastructure/papierApi.js
+@@ -0,0 +1,13 @@
++import httpClient from '../../../shared/api/httpClient.js';
++import { endpoints } from '../../../shared/api/endpoints.js';
++
++export const papierApi = {
++  /** Envoie la photo, la conserve côté serveur et retourne les champs lus. */
++  async analyser(type, file) {
++    const formData = new FormData();
++    formData.append('type', type);
++    formData.append('image', file);
++    const { data } = await httpClient.post(endpoints.papierAnalyse, formData);
++    return data;
++  },
++};
+diff --git a/src/modules/vehicule/ui/PapierUploader.jsx b/src/modules/vehicule/ui/PapierUploader.jsx
+new file mode 100644
+index 0000000..3255345
+--- /dev/null
++++ b/src/modules/vehicule/ui/PapierUploader.jsx
+@@ -0,0 +1,84 @@
++import { useEffect, useRef, useState } from 'react';
++import { Camera, CheckCircle2, ScanLine, TriangleAlert } from 'lucide-react';
++import Spinner from '../../../shared/components/Spinner.jsx';
++import { getErrorMessage } from '../../../shared/utils/errors.js';
++import { papierApi } from '../infrastructure/papierApi.js';
++import { CHAMPS_LIBELLES } from '../domain/papiers.js';
++
++const TAILLE_MAX = 5 * 1024 * 1024;
++
++/**
++ * Photo d'un papier : elle est envoyée au serveur, conservée, puis les
++ * informations lues (dates, numéros, montants...) remplissent le formulaire.
++ * L'utilisateur vérifie toujours les valeurs avant d'enregistrer.
++ */
++export default function PapierUploader({ type, label = 'Photographier ou choisir le papier', onResult }) {
++  const inputRef = useRef(null);
++  const [preview, setPreview] = useState('');
++  const [loading, setLoading] = useState(false);
++  const [result, setResult] = useState(null);
++  const [error, setError] = useState('');
++
++  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
++
++  async function select(event) {
++    const file = event.target.files?.[0];
++    event.target.value = '';
++    if (!file) return;
++    if (!/^image\/(jpeg|png)$/.test(file.type)) {
++      setError('Format non accepté : JPEG ou PNG uniquement.');
++      return;
++    }
++    if (file.size > TAILLE_MAX) {
++      setError('L’image dépasse 5 Mo.');
++      return;
++    }
++    setError('');
++    setResult(null);
++    setPreview(URL.createObjectURL(file));
++    setLoading(true);
++    try {
++      const data = await papierApi.analyser(type, file);
++      setResult(data);
++      onResult(data);
++    } catch (e) {
++      setError(getErrorMessage(e));
++    } finally {
++      setLoading(false);
++    }
++  }
++
++  const confiance = Math.round((result?.confiance ?? 0) * 100);
++  const niveau = confiance >= 75 ? 'ok' : confiance > 0 ? 'partiel' : 'vide';
++
++  return (
++    <div className="papier-uploader">
++      <input ref={inputRef} type="file" accept="image/jpeg,image/png" hidden onChange={select} />
++      <button type="button" className="papier-drop" onClick={() => inputRef.current?.click()} disabled={loading}>
++        {preview
++          ? <img src={preview} alt="Aperçu du papier" />
++          : <span className="papier-drop-empty"><Camera size={26} /><strong>{label}</strong><small>JPEG ou PNG, 5 Mo maximum</small></span>}
++      </button>
++
++      {loading && <p className="papier-status" role="status"><Spinner /> Lecture du papier en cours…</p>}
++      {error && <p className="papier-status papier-status--error" role="alert"><TriangleAlert size={16} /> {error}</p>}
++
++      {result && !loading && (
++        <div className={`papier-result papier-result--${niveau}`} role="status">
++          <div className="papier-result-head">
++            {niveau === 'ok' ? <CheckCircle2 size={18} /> : <ScanLine size={18} />}
++            <span>{result.message}</span>
++          </div>
++          {result.champsExtraits.length > 0 && (
++            <>
++              <div className="papier-confidence" aria-label={`Confiance ${confiance} %`}><span style={{ width: `${confiance}%` }} /></div>
++              <ul className="papier-chips">
++                {result.champsExtraits.map((champ) => <li key={champ}>{CHAMPS_LIBELLES[champ] ?? champ}</li>)}
++              </ul>
++            </>
++          )}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/src/modules/vehicule/ui/VehiculeDetailPage.jsx b/src/modules/vehicule/ui/VehiculeDetailPage.jsx
+index 431606e..86dfcf6 100644
+--- a/src/modules/vehicule/ui/VehiculeDetailPage.jsx
++++ b/src/modules/vehicule/ui/VehiculeDetailPage.jsx
+@@ -2,30 +2,29 @@ import { useEffect, useMemo, useState } from 'react';
+ import { Link, useParams } from 'react-router-dom';
+ import {
+   AlertTriangle, ArrowLeft, CalendarDays, CarFront, ChevronRight,
+-  CircleCheck, ClipboardList, Download, Edit3, Fuel, Gauge, MapPin,
++  CircleCheck, ClipboardList, Edit3, Fuel, Gauge, MapPin,
+   Printer, Plus, ShieldCheck, Trash2, Wrench
+ } from 'lucide-react';
+ import Badge from '../../../shared/components/Badge.jsx';
+ import ConfirmDialog from '../../../shared/components/ConfirmDialog.jsx';
+-import Modal from '../../../shared/components/Modal.jsx';
+ import Toast from '../../../shared/components/Toast.jsx';
++import FichierPreview from '../../../shared/components/FichierPreview.jsx';
++import AlertesPanel from '../../notification/ui/AlertesPanel.jsx';
++import { AccidentForm, DocumentForm, EntretienForm } from './VehiculeForms.jsx';
+ import { getErrorMessage } from '../../../shared/utils/errors.js';
+ import vehicleImage from '../../../assets/img/SUV.webp';
+ import { vehiculeService } from '../application/vehiculeService.js';
+ import { getDocumentStatus, getVehicleStatusLabel, VEHICLE_STATUS_OPTIONS } from '../domain/vehicule.js';
++import { DOCUMENT_TYPES, delai, labelOf, money } from '../domain/papiers.js';
+ 
+ const date = (value) => value ? new Date(value).toLocaleDateString('fr-FR') : '—';
+-const maintenanceForm = { type: '', description: '', dateEntretien: '', kilometrage: '', garage: '', facture: '' };
+-const initialAccidentForm = { type: '', description: '', dateAccident: '', lieu: '', constat: '', responsable: '', numeroDossier: '', rapport: '' };
++const PAPIERS_OBLIGATOIRES = ['CARTE_GRISE', 'ASSURANCE', 'VIGNETTE'];
+ 
+ export default function VehiculeDetailPage() {
+   const { id } = useParams();
+   const [vehicle, setVehicle] = useState(null);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+-  const [documentForm, setDocumentForm] = useState({ type: 'ASSURANCE', numero: '', dateEmission: '', dateExpiration: '', fichier: '' });
+-  const [entretienForm, setEntretienForm] = useState(maintenanceForm);
+-  const [accidentForm, setAccidentForm] = useState(initialAccidentForm);
+   const [confirm, setConfirm] = useState(null);
+   const [modal, setModal] = useState(null);
+   const [toast, setToast] = useState(null);
+@@ -58,32 +57,23 @@ export default function VehiculeDetailPage() {
+     }
+   }
+ 
+-  async function submitDocument(event) {
+-    event.preventDefault();
+-    if (await mutate(() => vehiculeService.ajouterDocument(id, documentForm))) {
+-      setDocumentForm({ type: 'ASSURANCE', numero: '', dateEmission: '', dateExpiration: '', fichier: '' });
+-      setModal(null);
+-      notify('Document ajouté avec succès');
+-    }
+-  }
++  const submitDocument = async (payload) => {
++    const ok = await mutate(() => vehiculeService.ajouterDocument(id, payload));
++    if (ok) { setModal(null); notify('Papier ajouté avec succès'); }
++    return ok;
++  };
+ 
+-  async function submitEntretien(event) {
+-    event.preventDefault();
+-    if (await mutate(() => vehiculeService.ajouterEntretien(id, { ...entretienForm, kilometrage: Number(entretienForm.kilometrage) }))) {
+-      setEntretienForm(maintenanceForm);
+-      setModal(null);
+-      notify('Entretien enregistré avec succès');
+-    }
+-  }
++  const submitEntretien = async (payload) => {
++    const ok = await mutate(() => vehiculeService.ajouterEntretien(id, payload));
++    if (ok) { setModal(null); notify('Entretien enregistré avec succès'); }
++    return ok;
++  };
+ 
+-  async function submitAccident(event) {
+-    event.preventDefault();
+-    if (await mutate(() => vehiculeService.ajouterAccident(id, accidentForm))) {
+-      setAccidentForm(initialAccidentForm);
+-      setModal(null);
+-      notify('Accident enregistré avec succès');
+-    }
+-  }
++  const submitAccident = async (payload) => {
++    const ok = await mutate(() => vehiculeService.ajouterAccident(id, payload));
++    if (ok) { setModal(null); notify('Accident enregistré avec succès'); }
++    return ok;
++  };
+ 
+   async function remove(kind, itemId) {
+     const succeeded = await mutate(() =>
+@@ -112,26 +102,40 @@ export default function VehiculeDetailPage() {
+       id: item.id ?? `entretien-${index}`,
+       kind: 'entretiens',
+       date: item.dateEntretien,
+-      title: item.type || 'Entretien',
++      title: item.libelleType || 'Entretien',
+       description: item.description || 'Entretien du véhicule',
+-      meta: [item.kilometrage != null ? `${Number(item.kilometrage).toLocaleString('fr-FR')} km` : null, item.garage].filter(Boolean),
+-      link: item.facture,
+-      linkLabel: 'Voir la facture',
++      meta: [
++        item.kilometrage != null ? `${Number(item.kilometrage).toLocaleString('fr-FR')} km` : null,
++        item.garage,
++        item.numeroFacture ? `Facture ${item.numeroFacture}` : null,
++        item.prochaineEcheance ? `Prochain : ${date(item.prochaineEcheance)}` : null,
++      ].filter(Boolean),
++      amount: item.montant,
++      files: [{ nom: item.facture, label: 'Facture' }],
+       raw: item
+     })),
+     ...accidents.map((item, index) => ({
+       id: item.id ?? `accident-${index}`,
+       kind: 'accidents',
+       date: item.dateAccident,
+-      title: item.type || 'Accident',
++      title: item.libelleType || 'Accident',
+       description: item.description || 'Incident enregistré',
+-      meta: [item.lieu, item.responsable, item.numeroDossier].filter(Boolean),
+-      link: item.rapport,
+-      linkLabel: 'Voir le rapport',
++      meta: [
++        item.lieu,
++        item.assureur,
++        item.numeroDossier ? `Dossier ${item.numeroDossier}` : null,
++        item.responsable ? 'Responsabilité engagée' : 'Non responsable',
++      ].filter(Boolean),
++      amount: item.montantDommages,
++      files: [{ nom: item.constat, label: 'PV de constat' }, { nom: item.rapport, label: 'Rapport' }],
+       raw: item
+     }))
+   ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)), [entretiens, accidents]);
+ 
++  const coutEntretiens = entretiens.reduce((total, item) => total + Number(item.montant || 0), 0);
++  const dernierEntretien = [...entretiens].sort((a, b) => new Date(b.dateEntretien) - new Date(a.dateEntretien))[0];
++  const papiersManquants = PAPIERS_OBLIGATOIRES.filter((type) => !documents.some((d) => d.type === type));
++
+   if (loading) {
+     return (
+       <section className="vehicle-detail-loading" aria-live="polite">
+@@ -229,34 +233,46 @@ export default function VehiculeDetailPage() {
+             <div className="vehicle-card-header">
+               <div>
+                 <span className="vehicle-section-label">Administration</span>
+-                <h2>Documents administratifs</h2>
++                <h2>Papiers du véhicule</h2>
+               </div>
+-              <button type="button" className="button secondary" onClick={() => setModal('document')}><Plus size={16} /> Ajouter</button>
++              <button type="button" className="button secondary" onClick={() => setModal('document')}><Plus size={16} /> Ajouter un papier</button>
+             </div>
+ 
++            {papiersManquants.map((type) => (
++              <div className="papier-manquant" key={type}>
++                <AlertTriangle size={18} />
++                <span><strong>{labelOf(DOCUMENT_TYPES, type)}</strong> n’est pas enregistré(e).</span>
++                <button type="button" className="secondary" onClick={() => setModal('document')}>Ajouter</button>
++              </div>
++            ))}
++
+             {documents.length === 0 ? (
+               <div className="vehicle-empty-state">
+                 <FileIcon />
+-                <strong>Aucun document enregistré</strong>
+-                <span>Ajoutez les documents administratifs du véhicule.</span>
++                <strong>Aucun papier enregistré</strong>
++                <span>Photographiez la carte grise, l’assurance ou la vignette : les dates sont lues automatiquement.</span>
+               </div>
+             ) : (
+               <div className="document-table">
+                 {documents.map((item, index) => {
+                   const status = getDocumentStatus(item);
+                   return (
+-                    <article className="document-row" key={item.id ?? index}>
++                    <article className={`document-row document-row--${(item.niveauAlerte || 'VALIDE').toLowerCase()}`} key={item.id ?? index}>
+                       <div className="document-icon"><ShieldCheck size={18} /></div>
+                       <div className="document-main">
+                         <strong>{item.libelleType || item.type || 'Document'}</strong>
+-                        <span>{item.numero || 'Sans numéro'}</span>
++                        <span>{[item.numero || 'Sans numéro', item.organisme].filter(Boolean).join(' · ')}</span>
+                       </div>
+                       <div className="document-date"><span>Émission</span><strong>{date(item.dateEmission)}</strong></div>
+-                      <div className="document-date"><span>Expiration</span><strong>{date(item.dateExpiration)}</strong></div>
++                      <div className="document-date">
++                        <span>Expiration</span>
++                        <strong>{date(item.dateExpiration)}</strong>
++                        {item.joursRestants != null && <small className="document-delai">{delai(item.joursRestants)}</small>}
++                      </div>
+                       <Badge variant={status.variant}>{status.label}</Badge>
+                       <div className="document-actions">
+-                        {item.fichier && <a className="icon-button" href={item.fichier} target="_blank" rel="noreferrer" aria-label="Consulter le document"><Download size={16} /></a>}
+-                        {item.id != null && <button type="button" className="icon-button danger-icon" aria-label="Supprimer le document" onClick={() => setConfirm({ kind: 'documents', id: item.id, title: 'Supprimer ce document', message: 'Cette action supprimera définitivement le document.' })}><Trash2 size={16} /></button>}
++                        <FichierPreview nom={item.fichier} label={item.libelleType || 'Document'} />
++                        {item.id != null && <button type="button" className="icon-button danger-icon" aria-label="Supprimer le papier" onClick={() => setConfirm({ kind: 'documents', id: item.id, title: 'Supprimer ce papier', message: 'Cette action supprimera définitivement le papier et son historique.' })}><Trash2 size={16} /></button>}
+                       </div>
+                     </article>
+                   );
+@@ -271,7 +287,10 @@ export default function VehiculeDetailPage() {
+                 <span className="vehicle-section-label">Activité</span>
+                 <h2>Historique du véhicule</h2>
+               </div>
+-              <button type="button" className="button secondary" onClick={() => setModal('entretien')}><Plus size={16} /> Ajouter</button>
++              <div className="vehicle-header-actions">
++                <button type="button" className="button secondary" onClick={() => setModal('entretien')}><Wrench size={16} /> Entretien</button>
++                <button type="button" className="button secondary" onClick={() => setModal('accident')}><AlertTriangle size={16} /> Accident</button>
++              </div>
+             </div>
+             {timeline.length === 0 ? (
+               <div className="vehicle-empty-state">
+@@ -291,9 +310,14 @@ export default function VehiculeDetailPage() {
+                       </div>
+                       <p>{item.description}</p>
+                       {item.meta.length > 0 && <div className="timeline-meta">{item.meta.map((value, index) => <span key={index}>{value}</span>)}</div>}
++                      {item.amount != null && <p className="timeline-amount">{item.kind === 'accidents' ? 'Dommages' : 'Coût'} : <strong>{money(item.amount)}</strong></p>}
++                      {item.files.some((f) => f.nom) && (
++                        <div className="timeline-files">
++                          {item.files.filter((f) => f.nom).map((f) => <figure key={f.label}><FichierPreview nom={f.nom} label={f.label} /><figcaption>{f.label}</figcaption></figure>)}
++                        </div>
++                      )}
+                       <div className="timeline-actions">
+-                        {item.link && <a href={item.link} target="_blank" rel="noreferrer">{item.linkLabel}</a>}
+-                        {item.raw.id != null && <button type="button" className="text-button danger-text" onClick={() => setConfirm({ kind: item.kind, id: item.raw.id, title: `Supprimer cet élément`, message: 'Cette action supprimera définitivement cet élément.' })}>Supprimer</button>}
++                        {item.raw.id != null && <button type="button" className="text-button danger-text" onClick={() => setConfirm({ kind: item.kind, id: item.raw.id, title: 'Supprimer cet élément', message: 'Cette action supprimera définitivement cet élément.' })}>Supprimer</button>}
+                       </div>
+                     </div>
+                   </article>
+@@ -304,6 +328,20 @@ export default function VehiculeDetailPage() {
+         </main>
+ 
+         <aside className="vehicle-detail-sidebar">
++          <AlertesPanel vehiculeId={id} limit={4} title="Alertes du véhicule" />
++
++          <section className="vehicle-card">
++            <div className="vehicle-card-header vehicle-card-header--compact">
++              <div><span className="vehicle-section-label">Historique</span><h2>Synthèse</h2></div>
++            </div>
++            <div className="historique-stats">
++              <div><strong>{entretiens.length}</strong><span>Entretiens</span></div>
++              <div><strong>{accidents.length}</strong><span>Accidents</span></div>
++              <div><strong>{money(coutEntretiens)}</strong><span>Coût entretiens</span></div>
++              <div><strong>{dernierEntretien ? date(dernierEntretien.dateEntretien) : '—'}</strong><span>Dernier entretien</span></div>
++            </div>
++          </section>
++
+           <section className="vehicle-card vehicle-status-card">
+             <div className="vehicle-card-header vehicle-card-header--compact">
+               <div><span className="vehicle-section-label">État opérationnel</span><h2>Statut actuel</h2></div>
+@@ -343,50 +381,9 @@ export default function VehiculeDetailPage() {
+         </aside>
+       </div>
+ 
+-      <Modal open={modal === 'document'} title="Ajouter un document" description="Renseignez les informations du document administratif." onClose={() => setModal(null)}>
+-        <form className="modal-form" onSubmit={submitDocument}>
+-          <label>Type<select value={documentForm.type} onChange={(event) => setDocumentForm({ ...documentForm, type: event.target.value })}>{['VIGNETTE', 'CARTE_GRISE', 'ASSURANCE', 'PERMIS', 'CONTROLE_TECHNIQUE', 'AUTRE'].map((type) => <option key={type}>{type}</option>)}</select></label>
+-          <label>Numéro<input value={documentForm.numero} onChange={(event) => setDocumentForm({ ...documentForm, numero: event.target.value })} /></label>
+-          <div className="modal-form-grid">
+-            <label>Date d’émission<input type="date" value={documentForm.dateEmission} onChange={(event) => setDocumentForm({ ...documentForm, dateEmission: event.target.value })} /></label>
+-            <label>Date d’expiration<input type="date" value={documentForm.dateExpiration} onChange={(event) => setDocumentForm({ ...documentForm, dateExpiration: event.target.value })} /></label>
+-          </div>
+-          <label>Lien du fichier<input type="url" value={documentForm.fichier} onChange={(event) => setDocumentForm({ ...documentForm, fichier: event.target.value })} /></label>
+-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Ajouter le document</button></div>
+-        </form>
+-      </Modal>
+-
+-      <Modal open={modal === 'entretien'} title="Planifier un entretien" description="Enregistrer une intervention ou une maintenance." onClose={() => setModal(null)}>
+-        <form className="modal-form" onSubmit={submitEntretien}>
+-          <label>Type<input required value={entretienForm.type} onChange={(event) => setEntretienForm({ ...entretienForm, type: event.target.value })} /></label>
+-          <label>Description<input value={entretienForm.description} onChange={(event) => setEntretienForm({ ...entretienForm, description: event.target.value })} /></label>
+-          <div className="modal-form-grid">
+-            <label>Date<input type="date" required value={entretienForm.dateEntretien} onChange={(event) => setEntretienForm({ ...entretienForm, dateEntretien: event.target.value })} /></label>
+-            <label>Kilométrage<input type="number" min="0" required value={entretienForm.kilometrage} onChange={(event) => setEntretienForm({ ...entretienForm, kilometrage: event.target.value })} /></label>
+-          </div>
+-          <label>Garage<input value={entretienForm.garage} onChange={(event) => setEntretienForm({ ...entretienForm, garage: event.target.value })} /></label>
+-          <label>Lien facture<input type="url" value={entretienForm.facture} onChange={(event) => setEntretienForm({ ...entretienForm, facture: event.target.value })} /></label>
+-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Enregistrer</button></div>
+-        </form>
+-      </Modal>
+-
+-      <Modal open={modal === 'accident'} title="Déclarer un accident" description="Ajouter un nouvel événement à l’historique." onClose={() => setModal(null)}>
+-        <form className="modal-form" onSubmit={submitAccident}>
+-          <label>Type<input required value={accidentForm.type} onChange={(event) => setAccidentForm({ ...accidentForm, type: event.target.value })} /></label>
+-          <label>Description<input value={accidentForm.description} onChange={(event) => setAccidentForm({ ...accidentForm, description: event.target.value })} /></label>
+-          <div className="modal-form-grid">
+-            <label>Date<input type="date" required value={accidentForm.dateAccident} onChange={(event) => setAccidentForm({ ...accidentForm, dateAccident: event.target.value })} /></label>
+-            <label>Lieu<input value={accidentForm.lieu} onChange={(event) => setAccidentForm({ ...accidentForm, lieu: event.target.value })} /></label>
+-          </div>
+-          <label>Constat<input value={accidentForm.constat} onChange={(event) => setAccidentForm({ ...accidentForm, constat: event.target.value })} /></label>
+-          <div className="modal-form-grid">
+-            <label>Responsable<input value={accidentForm.responsable} onChange={(event) => setAccidentForm({ ...accidentForm, responsable: event.target.value })} /></label>
+-            <label>Numéro de dossier<input value={accidentForm.numeroDossier} onChange={(event) => setAccidentForm({ ...accidentForm, numeroDossier: event.target.value })} /></label>
+-          </div>
+-          <label>Lien du rapport<input type="url" value={accidentForm.rapport} onChange={(event) => setAccidentForm({ ...accidentForm, rapport: event.target.value })} /></label>
+-          <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(null)}>Annuler</button><button type="submit">Ajouter l’accident</button></div>
+-        </form>
+-      </Modal>
++      <DocumentForm open={modal === 'document'} onClose={() => setModal(null)} onSubmit={submitDocument} />
++      <EntretienForm open={modal === 'entretien'} onClose={() => setModal(null)} onSubmit={submitEntretien} />
++      <AccidentForm open={modal === 'accident'} onClose={() => setModal(null)} onSubmit={submitAccident} />
+ 
+       <ConfirmDialog open={Boolean(confirm)} title={confirm?.title} message={confirm?.message} onCancel={() => setConfirm(null)} onConfirm={() => remove(confirm.kind, confirm.id)} />
+       <Toast toast={toast} />
+diff --git a/src/modules/vehicule/ui/VehiculeForms.jsx b/src/modules/vehicule/ui/VehiculeForms.jsx
+new file mode 100644
+index 0000000..5f2b7ca
+--- /dev/null
++++ b/src/modules/vehicule/ui/VehiculeForms.jsx
+@@ -0,0 +1,226 @@
++import { useState } from 'react';
++import Modal from '../../../shared/components/Modal.jsx';
++import PapierUploader from './PapierUploader.jsx';
++import FichierPreview from '../../../shared/components/FichierPreview.jsx';
++import { ACCIDENT_TYPES, DOCUMENT_TYPES, ENTRETIEN_TYPES, clean, labelOf } from '../domain/papiers.js';
++
++const Actions = ({ onClose, busy, children }) => (
++  <div className="modal-actions">
++    <button type="button" className="secondary" onClick={onClose}>Annuler</button>
++    <button type="submit" disabled={busy}>{busy ? 'Enregistrement…' : children}</button>
++  </div>
++);
++
++/** Une étiquette de champ ; surlignée quand la valeur vient de la lecture automatique. */
++function Champ({ label, auto, name, children }) {
++  return (
++    <label className={auto.includes(name) ? 'champ-auto' : ''}>
++      <span>{label}{auto.includes(name) && <em className="champ-auto-tag">lu sur le papier</em>}</span>
++      {children}
++    </label>
++  );
++}
++
++const DOCUMENT_INITIAL = { type: 'ASSURANCE', numero: '', dateEmission: '', dateExpiration: '', organisme: '', fichier: '' };
++
++export function DocumentForm({ open, onClose, onSubmit }) {
++  const [form, setForm] = useState(DOCUMENT_INITIAL);
++  const [auto, setAuto] = useState([]);
++  const [busy, setBusy] = useState(false);
++  const [uploaderKey, setUploaderKey] = useState(0);
++  const type = DOCUMENT_TYPES.find((item) => item.value === form.type) ?? DOCUMENT_TYPES[0];
++  const set = (name) => (event) => setForm((f) => ({ ...f, [name]: event.target.value }));
++
++  function applyResult(data) {
++    const d = data.donnees;
++    setForm((f) => ({
++      ...f,
++      fichier: data.fichier,
++      numero: d.numero ?? f.numero,
++      dateEmission: d.dateEmission ?? f.dateEmission,
++      dateExpiration: type.expiration ? (d.dateExpiration ?? f.dateExpiration) : '',
++      organisme: d.organisme ?? f.organisme,
++    }));
++    setAuto(data.champsExtraits);
++  }
++
++  function changeType(event) {
++    setForm({ ...DOCUMENT_INITIAL, type: event.target.value });
++    setAuto([]);
++    setUploaderKey((k) => k + 1);
++  }
++
++  function close() {
++    setForm(DOCUMENT_INITIAL); setAuto([]); setUploaderKey((k) => k + 1); onClose();
++  }
++
++  async function submit(event) {
++    event.preventDefault();
++    setBusy(true);
++    const payload = clean({ ...form, dateExpiration: type.expiration ? form.dateExpiration : '' });
++    const ok = await onSubmit(payload);
++    setBusy(false);
++    if (ok) close();
++  }
++
++  return (
++    <Modal open={open} title="Ajouter un papier" description="Photographiez le papier : les informations importantes sont lues automatiquement." onClose={close}>
++      <form className="modal-form" onSubmit={submit}>
++        <label><span>Type de papier</span>
++          <select value={form.type} onChange={changeType}>
++            {DOCUMENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
++          </select>
++        </label>
++        <PapierUploader key={uploaderKey} type={form.type} label={`Photo : ${type.label.toLowerCase()}`} onResult={applyResult} />
++        <Champ label="Numéro" name="numero" auto={auto}><input value={form.numero} onChange={set('numero')} maxLength={100} /></Champ>
++        <Champ label="Organisme / assureur" name="organisme" auto={auto}><input value={form.organisme} onChange={set('organisme')} maxLength={100} /></Champ>
++        <div className="modal-form-grid">
++          <Champ label="Date d’émission" name="dateEmission" auto={auto}><input type="date" required value={form.dateEmission} onChange={set('dateEmission')} /></Champ>
++          {type.expiration && <Champ label="Date d’expiration" name="dateExpiration" auto={auto}><input type="date" value={form.dateExpiration} onChange={set('dateExpiration')} /></Champ>}
++        </div>
++        {type.expiration && <p className="form-hint">Sans date d’expiration, elle est calculée automatiquement selon la durée de validité du papier.</p>}
++        <Actions onClose={close} busy={busy}>Ajouter le papier</Actions>
++      </form>
++    </Modal>
++  );
++}
++
++const ENTRETIEN_INITIAL = { type: 'VIDANGE', description: '', dateEntretien: '', kilometrage: '', garage: '', numeroFacture: '', montant: '', facture: '' };
++
++export function EntretienForm({ open, onClose, onSubmit }) {
++  const [form, setForm] = useState(ENTRETIEN_INITIAL);
++  const [auto, setAuto] = useState([]);
++  const [busy, setBusy] = useState(false);
++  const [uploaderKey, setUploaderKey] = useState(0);
++  const set = (name) => (event) => setForm((f) => ({ ...f, [name]: event.target.value }));
++
++  function applyResult(data) {
++    const d = data.donnees;
++    setForm((f) => ({
++      ...f,
++      facture: data.fichier,
++      dateEntretien: d.dateEvenement ?? f.dateEntretien,
++      garage: d.garage ?? f.garage,
++      numeroFacture: d.numeroFacture ?? f.numeroFacture,
++      montant: d.montant ?? f.montant,
++      kilometrage: d.kilometrage ?? f.kilometrage,
++    }));
++    setAuto(data.champsExtraits.map((c) => (c === 'dateEvenement' ? 'dateEntretien' : c)));
++  }
++
++  function close() {
++    setForm(ENTRETIEN_INITIAL); setAuto([]); setUploaderKey((k) => k + 1); onClose();
++  }
++
++  async function submit(event) {
++    event.preventDefault();
++    setBusy(true);
++    const ok = await onSubmit(clean({
++      ...form,
++      description: form.description.trim() || labelOf(ENTRETIEN_TYPES, form.type),
++      kilometrage: Number(form.kilometrage || 0),
++      montant: form.montant === '' ? '' : Number(form.montant),
++    }));
++    setBusy(false);
++    if (ok) close();
++  }
++
++  return (
++    <Modal open={open} title="Ajouter un entretien" description="Joignez la photo de la facture pour remplir le formulaire automatiquement." onClose={close}>
++      <form className="modal-form" onSubmit={submit}>
++        <PapierUploader key={uploaderKey} type="FACTURE_ENTRETIEN" label="Photo de la facture" onResult={applyResult} />
++        <label><span>Type d’entretien</span>
++          <select value={form.type} onChange={set('type')}>
++            {ENTRETIEN_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
++          </select>
++        </label>
++        <label><span>Description</span><input value={form.description} onChange={set('description')} maxLength={500} placeholder="Ex. vidange + filtres" /></label>
++        <div className="modal-form-grid">
++          <Champ label="Date" name="dateEntretien" auto={auto}><input type="date" required value={form.dateEntretien} onChange={set('dateEntretien')} /></Champ>
++          <Champ label="Kilométrage" name="kilometrage" auto={auto}><input type="number" min="0" required value={form.kilometrage} onChange={set('kilometrage')} /></Champ>
++        </div>
++        <Champ label="Garage" name="garage" auto={auto}><input value={form.garage} onChange={set('garage')} maxLength={100} /></Champ>
++        <div className="modal-form-grid">
++          <Champ label="N° de facture" name="numeroFacture" auto={auto}><input value={form.numeroFacture} onChange={set('numeroFacture')} maxLength={50} /></Champ>
++          <Champ label="Montant TTC (DT)" name="montant" auto={auto}><input type="number" min="0" step="0.001" value={form.montant} onChange={set('montant')} /></Champ>
++        </div>
++        <Actions onClose={close} busy={busy}>Enregistrer l’entretien</Actions>
++      </form>
++    </Modal>
++  );
++}
++
++const ACCIDENT_INITIAL = { type: 'COLLISION', description: '', dateAccident: '', lieu: '', responsable: false, numeroDossier: '', assureur: '', montantDommages: '', constat: '', rapport: '' };
++
++export function AccidentForm({ open, onClose, onSubmit }) {
++  const [form, setForm] = useState(ACCIDENT_INITIAL);
++  const [auto, setAuto] = useState([]);
++  const [busy, setBusy] = useState(false);
++  const [uploaderKey, setUploaderKey] = useState(0);
++  const set = (name) => (event) => setForm((f) => ({ ...f, [name]: event.target.value }));
++
++  function applyConstat(data) {
++    const d = data.donnees;
++    setForm((f) => ({
++      ...f,
++      constat: data.fichier,
++      dateAccident: d.dateEvenement ?? f.dateAccident,
++      lieu: d.lieu ?? f.lieu,
++      numeroDossier: d.numeroDossier ?? f.numeroDossier,
++      assureur: d.organisme ?? f.assureur,
++    }));
++    setAuto(data.champsExtraits.map((c) => ({ dateEvenement: 'dateAccident', organisme: 'assureur' }[c] ?? c)));
++  }
++
++  function applyRapport(data) {
++    setForm((f) => ({ ...f, rapport: data.fichier, numeroDossier: f.numeroDossier || (data.donnees.numeroDossier ?? '') }));
++  }
++
++  function close() {
++    setForm(ACCIDENT_INITIAL); setAuto([]); setUploaderKey((k) => k + 1); onClose();
++  }
++
++  async function submit(event) {
++    event.preventDefault();
++    setBusy(true);
++    const ok = await onSubmit(clean({
++      ...form,
++      description: form.description.trim() || labelOf(ACCIDENT_TYPES, form.type),
++      montantDommages: form.montantDommages === '' ? '' : Number(form.montantDommages),
++    }));
++    setBusy(false);
++    if (ok) close();
++  }
++
++  return (
++    <Modal open={open} title="Déclarer un accident" description="Photographiez le PV de constat : date, lieu et dossier sont lus automatiquement." onClose={close}>
++      <form className="modal-form" onSubmit={submit}>
++        <PapierUploader key={`c${uploaderKey}`} type="CONSTAT_ACCIDENT" label="Photo du PV de constat" onResult={applyConstat} />
++        <label><span>Type</span>
++          <select value={form.type} onChange={set('type')}>
++            {ACCIDENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
++          </select>
++        </label>
++        <label><span>Description</span><input value={form.description} onChange={set('description')} maxLength={500} /></label>
++        <div className="modal-form-grid">
++          <Champ label="Date" name="dateAccident" auto={auto}><input type="date" required max={new Date().toISOString().slice(0, 10)} value={form.dateAccident} onChange={set('dateAccident')} /></Champ>
++          <Champ label="Lieu" name="lieu" auto={auto}><input required value={form.lieu} onChange={set('lieu')} maxLength={200} /></Champ>
++        </div>
++        <div className="modal-form-grid">
++          <Champ label="N° de dossier" name="numeroDossier" auto={auto}><input value={form.numeroDossier} onChange={set('numeroDossier')} maxLength={50} /></Champ>
++          <Champ label="Assureur" name="assureur" auto={auto}><input value={form.assureur} onChange={set('assureur')} maxLength={100} /></Champ>
++        </div>
++        <div className="modal-form-grid">
++          <label><span>Montant des dommages (DT)</span><input type="number" min="0" step="0.001" value={form.montantDommages} onChange={set('montantDommages')} /></label>
++          <label className="check-line"><input type="checkbox" checked={form.responsable} onChange={(e) => setForm((f) => ({ ...f, responsable: e.target.checked }))} /><span>Notre conducteur est responsable</span></label>
++        </div>
++        <details className="form-optional">
++          <summary>Ajouter un rapport (expertise, police)</summary>
++          <PapierUploader key={`r${uploaderKey}`} type="RAPPORT_ACCIDENT" label="Photo du rapport" onResult={applyRapport} />
++          {form.rapport && <FichierPreview nom={form.rapport} label="Rapport joint" />}
++        </details>
++        <Actions onClose={close} busy={busy}>Enregistrer l’accident</Actions>
++      </form>
++    </Modal>
++  );
++}
+diff --git a/src/router.jsx b/src/router.jsx
+index f1a378d..8ea37ae 100644
+--- a/src/router.jsx
++++ b/src/router.jsx
+@@ -11,6 +11,7 @@ import VehiculeDetailPage from './modules/vehicule/ui/VehiculeDetailPage.jsx';
+ import MissionListPage from './modules/mission/ui/MissionListPage.jsx';
+ import MissionFormPage from './modules/mission/ui/MissionFormPage.jsx';
+ import NotificationsPage from './modules/notification/ui/NotificationsPage.jsx';
++import AlertesPanel from './modules/notification/ui/AlertesPanel.jsx';
+ 
+ import Layout from './shared/components/Layout.jsx';
+ import ProtectedRoute from './shared/components/ProtectedRoute.jsx';
+@@ -27,6 +28,8 @@ function Home() {
+       <h1>Vue d’ensemble</h1>
+       <p className="lead">Bienvenue dans votre espace de gestion des missions.</p>
+ 
++      <AlertesPanel limit={5} title={role === 'CHAUFFEUR' ? 'Mon permis' : 'Alertes et échéances'} />
++
+       {role === 'CHAUFFEUR' && (
+         <p>Consultez vos missions assignées.</p>
+       )}
+diff --git a/src/shared/api/endpoints.js b/src/shared/api/endpoints.js
+index 2e049b8..485ea7b 100644
+--- a/src/shared/api/endpoints.js
++++ b/src/shared/api/endpoints.js
+@@ -9,5 +9,8 @@ export const endpoints = Object.freeze({
+   compteurExtract: '/v1/api/vehicules/compteur/extract',
+   missions: '/v1/api/missions',
+   notifications: '/v1/api/notifications',
++  alertes: '/v1/api/alertes',
++  fichiers: '/v1/api/fichiers',
++  papierAnalyse: '/v1/api/papiers/analyse',
+   personnel: '/v1/api/personnel',
+ });
+diff --git a/src/shared/components/FichierPreview.jsx b/src/shared/components/FichierPreview.jsx
+new file mode 100644
+index 0000000..d80c1c4
+--- /dev/null
++++ b/src/shared/components/FichierPreview.jsx
+@@ -0,0 +1,50 @@
++import { useEffect, useState } from 'react';
++import { FileText, ImageOff } from 'lucide-react';
++import httpClient from '../api/httpClient.js';
++import { endpoints } from '../api/endpoints.js';
++
++/**
++ * Miniature d'une photo ou d'un PDF conservé sur le serveur. Les fichiers sont
++ * protégés par le jeton de connexion : on les télécharge via le client HTTP
++ * authentifié puis on les affiche depuis une URL locale. Les anciens liens
++ * http(s) saisis à la main restent des liens ordinaires.
++ */
++export default function FichierPreview({ nom, label = 'Voir le fichier' }) {
++  const [state, setState] = useState({ url: '', type: '', error: false });
++  const externe = typeof nom === 'string' && /^https?:\/\//i.test(nom);
++
++  useEffect(() => {
++    if (!nom || externe) return undefined;
++    let active = true;
++    let objectUrl = '';
++    httpClient.get(`${endpoints.fichiers}/${encodeURIComponent(nom)}`, { responseType: 'blob' })
++      .then(({ data }) => {
++        objectUrl = URL.createObjectURL(data);
++        if (active) setState({ url: objectUrl, type: data.type, error: false });
++      })
++      .catch(() => active && setState({ url: '', type: '', error: true }));
++    return () => {
++      active = false;
++      if (objectUrl) URL.revokeObjectURL(objectUrl);
++    };
++  }, [nom, externe]);
++
++  if (!nom) return null;
++  if (externe) {
++    return <a className="fichier-link" href={nom} target="_blank" rel="noreferrer"><FileText size={16} /> {label}</a>;
++  }
++  if (state.error) {
++    return <span className="fichier-missing"><ImageOff size={16} /> Fichier indisponible</span>;
++  }
++  if (!state.url) {
++    return <span className="fichier-thumb fichier-thumb--loading" aria-busy="true" />;
++  }
++  if (state.type === 'application/pdf') {
++    return <a className="fichier-link" href={state.url} target="_blank" rel="noreferrer"><FileText size={16} /> {label} (PDF)</a>;
++  }
++  return (
++    <a className="fichier-thumb" href={state.url} target="_blank" rel="noreferrer" title={label}>
++      <img src={state.url} alt={label} />
++    </a>
++  );
++}
+diff --git a/src/shared/components/Layout.jsx b/src/shared/components/Layout.jsx
+index 0d6d6eb..5970481 100644
+--- a/src/shared/components/Layout.jsx
++++ b/src/shared/components/Layout.jsx
+@@ -1,7 +1,9 @@
+ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
++import { Bell } from 'lucide-react';
+ import { useAuth } from '../auth/useAuth.js';
+ import SidebarNavigation from './SidebarNavigation.jsx';
++import Toast from './Toast.jsx';
+ import { notificationService } from '../../modules/notification/application/notificationService.js';
+ import './Layout.css';
+ 
+@@ -9,17 +11,35 @@ export default function Layout() {
+   const { user, isAuthenticated, logout } = useAuth();
+   const navigate = useNavigate();
+   const [unreadCount, setUnreadCount] = useState(0);
++  const [toast, setToast] = useState(null);
++  const connus = useRef(null);
+ 
+   useEffect(() => {
+     if (!isAuthenticated) return undefined;
+     let active = true;
+     const refresh = () => {
+       notificationService.nonLues()
+-        .then((items) => active && setUnreadCount(items.length))
++        .then((items) => {
++          if (!active) return;
++          setUnreadCount(items.length);
++          // Au premier chargement on mémorise l'existant ; ensuite on signale chaque nouveauté.
++          if (connus.current) {
++            const nouvelles = items.filter((item) => !connus.current.has(item.id));
++            if (nouvelles.length > 0) {
++              const gravite = ['CRITIQUE', 'URGENT'].includes(nouvelles[0].gravite) ? 'error' : 'info';
++              setToast({
++                message: nouvelles.length === 1 ? nouvelles[0].message : `${nouvelles.length} nouvelles notifications`,
++                type: gravite,
++              });
++              window.setTimeout(() => active && setToast(null), 6000);
++            }
++          }
++          connus.current = new Set(items.map((item) => item.id));
++        })
+         .catch(() => undefined);
+     };
+     refresh();
+-    const interval = window.setInterval(refresh, 60000);
++    const interval = window.setInterval(refresh, 30000);
+     return () => {
+       active = false;
+       window.clearInterval(interval);
+@@ -41,7 +61,7 @@ export default function Layout() {
+         <span className="workspace-avatar" aria-hidden="true">{initials}</span>
+         <span className="workspace-user-details"><strong>{user?.prenom} {user?.nom}</strong><small>{user?.role?.replaceAll('_', ' ')}</small></span>
+         <NavLink className="notification-link" to="/notifications" aria-label={`${unreadCount} notifications non lues`}>
+-          Cloche{unreadCount > 0 && <span className="notification-count">{unreadCount}</span>}
++          <Bell size={18} aria-hidden="true" />{unreadCount > 0 && <span className="notification-count">{unreadCount}</span>}
+         </NavLink>
+         <NavLink className="workspace-account" to="/account">Compte</NavLink>
+         <button className="workspace-logout" type="button" onClick={leave}>Déconnexion</button>
+@@ -49,6 +69,7 @@ export default function Layout() {
+     </header>
+     <div className="workspace-body">
+       {isAuthenticated && <SidebarNavigation role={user?.role} />}
++      <Toast toast={toast} />
+       <main className="workspace-main"><div className="workspace-content"><Outlet /></div><footer className="workspace-footer">Mission <span>•</span> Gestion des opérations</footer></main>
+     </div>
+   </div>;
+diff --git a/src/styles/alertes.css b/src/styles/alertes.css
+new file mode 100644
+index 0000000..9985842
+--- /dev/null
++++ b/src/styles/alertes.css
+@@ -0,0 +1,131 @@
++/* Alertes, papiers photographiés, historique enrichi et notifications */
++
++:root {
++  --tone-critique: #c0343c;
++  --tone-urgent: #d9622b;
++  --tone-attention: #c78a12;
++  --tone-info: #4a6fc4;
++  --tone-valide: #2f8a5b;
++}
++
++/* ---------- Panneau d'alertes ---------- */
++.alertes-panel {
++  background: #fff;
++  border: 1px solid #e6e8f0;
++  border-radius: 14px;
++  padding: 18px;
++  margin: 16px 0;
++  box-shadow: 0 1px 2px rgba(30, 35, 60, .04);
++}
++.alertes-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
++.alertes-head h2 { margin: 2px 0 0; font-size: 17px; }
++.alertes-compteurs { display: flex; gap: 6px; }
++.alerte-compteur {
++  min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px;
++  display: inline-flex; align-items: center; justify-content: center;
++  color: #fff; font-size: 12px; font-weight: 700;
++}
++.alerte-compteur--critique { background: var(--tone-critique); }
++.alerte-compteur--urgent { background: var(--tone-urgent); }
++.alerte-compteur--attention { background: var(--tone-attention); }
++.alerte-compteur--info { background: var(--tone-info); }
++
++.alertes-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
++.alerte { border-radius: 10px; background: #f8f9fc; border-left: 4px solid var(--tone-info); }
++.alerte > a, .alerte > div {
++  display: flex; align-items: center; gap: 12px; padding: 11px 12px; color: inherit;
++}
++.alerte > a:hover { background: #f0f2f9; border-radius: 0 10px 10px 0; }
++.alerte--critique { border-left-color: var(--tone-critique); background: #fdf1f1; }
++.alerte--urgent { border-left-color: var(--tone-urgent); background: #fdf4ee; }
++.alerte--attention { border-left-color: var(--tone-attention); background: #fdf8ea; }
++.alerte-icone { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #fff; flex: none; }
++.alerte--critique .alerte-icone { color: var(--tone-critique); }
++.alerte--urgent .alerte-icone { color: var(--tone-urgent); }
++.alerte--attention .alerte-icone { color: var(--tone-attention); }
++.alerte--info .alerte-icone { color: var(--tone-info); }
++.alerte-texte { display: grid; gap: 2px; flex: 1; min-width: 0; }
++.alerte-texte strong { font-size: 14px; }
++.alerte-texte small { color: #6b7285; }
++.alerte-gravite { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6b7285; }
++.alerte-fleche { color: #9aa1b4; }
++.alertes-ok { display: flex; align-items: center; gap: 8px; color: var(--tone-valide); margin: 4px 0 0; }
++.alertes-plus { margin-top: 10px; width: 100%; }
++.alertes-skeleton { height: 64px; border-radius: 10px; }
++
++/* ---------- Papiers du véhicule ---------- */
++.document-row--expire { box-shadow: inset 4px 0 0 var(--tone-critique); }
++.document-row--urgent { box-shadow: inset 4px 0 0 var(--tone-urgent); }
++.document-row--attention { box-shadow: inset 4px 0 0 var(--tone-attention); }
++.document-row--info { box-shadow: inset 4px 0 0 var(--tone-info); }
++.document-delai { display: block; color: #6b7285; font-weight: 400; }
++.document-actions { display: flex; align-items: center; gap: 8px; }
++.papier-manquant {
++  display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
++  background: #fdf8ea; border-left: 4px solid var(--tone-attention); border-radius: 10px;
++}
++.papier-manquant span { flex: 1; }
++
++/* ---------- Fichiers conservés ---------- */
++.fichier-thumb {
++  display: inline-block; width: 52px; height: 52px; border-radius: 8px; overflow: hidden;
++  border: 1px solid #dfe2ec; background: #f0f1f6; flex: none;
++}
++.fichier-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
++.fichier-thumb--loading { animation: alertes-pulse 1.2s infinite ease-in-out; }
++.fichier-link, .fichier-missing { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
++.fichier-link { color: #4a56c6; font-weight: 600; }
++.fichier-missing { color: #8a90a2; }
++@keyframes alertes-pulse { 50% { opacity: .45; } }
++
++/* ---------- Uploader de papier ---------- */
++.papier-uploader { display: grid; gap: 10px; }
++.papier-drop {
++  display: block; width: 100%; padding: 0; min-height: 120px; overflow: hidden;
++  background: #f6f7fc; color: #495064; border: 2px dashed #c9cde6; border-radius: 12px; transform: none;
++}
++.papier-drop:hover { background: #eef0fb; transform: none; }
++.papier-drop img { width: 100%; max-height: 220px; object-fit: contain; display: block; background: #fff; }
++.papier-drop-empty { display: grid; justify-items: center; gap: 4px; padding: 22px 12px; }
++.papier-drop-empty small { font-weight: 400; color: #7b8296; }
++.papier-status { display: flex; align-items: center; gap: 8px; margin: 0; }
++.papier-status--error { color: var(--tone-critique); }
++.papier-result { border-radius: 10px; padding: 10px 12px; background: #f1f6ff; }
++.papier-result--ok { background: #eaf7ef; }
++.papier-result--partiel { background: #fdf8ea; }
++.papier-result--vide { background: #fdf1f1; }
++.papier-result-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
++.papier-confidence { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .08); margin: 8px 0; overflow: hidden; }
++.papier-confidence span { display: block; height: 100%; background: var(--tone-valide); }
++.papier-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
++.papier-chips li { font-size: 12px; background: #fff; border-radius: 12px; padding: 3px 9px; }
++
++/* ---------- Champs lus automatiquement ---------- */
++.champ-auto input, .champ-auto select { border-color: var(--tone-valide); background: #f4fbf7; }
++.champ-auto-tag { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; color: var(--tone-valide); }
++.form-hint { margin: -4px 0 0; color: #7b8296; font-size: 12px; }
++.check-line { flex-direction: row; align-items: center; gap: 8px; align-self: end; }
++.check-line input { width: auto; }
++.form-optional summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
++
++/* ---------- Historique ---------- */
++.timeline-amount { margin: 6px 0 0; }
++.timeline-files { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
++.timeline-files figure { margin: 0; display: grid; gap: 4px; justify-items: center; }
++.timeline-files figcaption { font-size: 11px; color: #7b8296; }
++.timeline-files .fichier-thumb { width: 84px; height: 84px; }
++.historique-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
++.historique-stats div { background: #f6f7fc; border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; }
++.historique-stats strong { font-size: 16px; }
++.historique-stats span { color: #7b8296; font-size: 12px; }
++
++/* ---------- Notifications ---------- */
++.notification-link { display: inline-flex; align-items: center; gap: 6px; position: relative; }
++.notification-item { display: flex; align-items: flex-start; gap: 12px; border-left: 4px solid #d9dce8; }
++.notification-item > div:nth-child(2) { flex: 1; }
++.notification-item-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f0f1f6; flex: none; }
++.notification-item-actions { display: flex; gap: 8px; flex-wrap: wrap; }
++.notification-item--critique { border-left-color: var(--tone-critique); }
++.notification-item--urgent { border-left-color: var(--tone-urgent); }
++.notification-item--attention { border-left-color: var(--tone-attention); }
++.notification-item--info { border-left-color: var(--tone-info); }

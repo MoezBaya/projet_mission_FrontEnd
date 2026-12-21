@@ -146,7 +146,10 @@ export function getVehicleStatusLabel(status) {
 }
 
 export function getDocumentStatus(document) {
-  if (document.expire) return { variant: 'danger', label: 'Expiré' };
-  if (document.expireBientot) return { variant: 'warning', label: 'Expire bientôt' };
+  const niveau = document.niveauAlerte;
+  if (niveau === 'EXPIRE' || document.expire) return { variant: 'danger', label: 'Expiré' };
+  if (niveau === 'URGENT') return { variant: 'danger', label: 'Urgent' };
+  if (niveau === 'ATTENTION') return { variant: 'warning', label: 'À renouveler' };
+  if (niveau === 'INFO' || document.expireBientot) return { variant: 'info', label: 'Échéance proche' };
   return { variant: 'success', label: 'Valide' };
 }

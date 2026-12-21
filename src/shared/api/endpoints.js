@@ -9,5 +9,8 @@ export const endpoints = Object.freeze({
   compteurExtract: '/v1/api/vehicules/compteur/extract',
   missions: '/v1/api/missions',
   notifications: '/v1/api/notifications',
+  alertes: '/v1/api/alertes',
+  fichiers: '/v1/api/fichiers',
+  papierAnalyse: '/v1/api/papiers/analyse',
   personnel: '/v1/api/personnel',
 });
